@@ -29,6 +29,15 @@ function rbox(w, h, d, r, mat) {
 // position in wall coordinates: u along, v up, w into the room (cm); the centre is given
 function at(m, u, v, w) { m.position.set(u * CM, v * CM, w * CM); return m; }
 
+// Floor strip inside a wall opening (reveal/threshold): UVs = plan coordinates in cm, exactly like the room floor
+// (ShapeGeometry of (x, −y)), so the planks continue seamlessly from the room up to the frame.
+function floorStripUV(mesh, w) {
+  mesh.updateMatrix();
+  const m = new THREE.Matrix4().multiplyMatrices(w.grp.matrix, mesh.matrix), p = mesh.geometry.attributes.position, uv = mesh.geometry.attributes.uv, v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m); uv.setXY(i, v.x / CM, -v.z / CM); }
+  uv.needsUpdate = true; return mesh;
+}
+
 function inside(pts, x, y) {
   let c = false;
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
@@ -269,7 +278,7 @@ export class Room {
     if (door) {
       // floor in the reveal up to the threshold
       const th = at(new THREE.Mesh(new THREE.PlaneGeometry(o.width * CM, (-wc - fd / 2) * CM), this.floorMat), (u0 + u1) / 2, 0.05, (wc + fd / 2) / 2);
-      th.rotation.x = -Math.PI / 2; th.receiveShadow = true; g.add(th); this.winThreshold = th;
+      th.rotation.x = -Math.PI / 2; th.receiveShadow = true; floorStripUV(th, w); g.add(th); this.winThreshold = th;
     }
     // interior window sill (only for windows with a raised sill)
     if (!door && ws.sill !== 'none') {
@@ -295,7 +304,7 @@ export class Room {
     }
     // threshold: keeps the floor continuous
     this.threshold = at(new THREE.Mesh(new THREE.PlaneGeometry(o.width * CM, (t + 2) * CM), this.floorMat), (u0 + u1) / 2, 0.05, -t / 2);
-    this.threshold.rotation.x = -Math.PI / 2; this.threshold.receiveShadow = true; g.add(this.threshold);
+    this.threshold.rotation.x = -Math.PI / 2; this.threshold.receiveShadow = true; floorStripUV(this.threshold, w); g.add(this.threshold);
     // opening mask: the corridor is visible through it
     const mk = at(new THREE.Mesh(new THREE.PlaneGeometry((o.width - 2 * jw) * CM, (H - jw) * CM), maskMaterial(STENCIL.door)), (u0 + u1) / 2, (H - jw) / 2, -t / 2);
     mk.renderOrder = 1; g.add(mk);
