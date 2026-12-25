@@ -878,7 +878,7 @@ panel.addEventListener('click', e => {
     const txt = JSON.stringify(LAYOUT.map(l => ({ ...lay(l.id) })), null, 1);
     const out = $('copyout');
     const show = () => { out.innerHTML = '<textarea readonly aria-label="Układ JSON"></textarea>'; out.firstChild.value = txt; out.firstChild.select(); };
-    if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => { out.innerHTML = '<div class="note">Skopiowano — wklej w rozmowie.</div>'; }).catch(show);
+    if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => { out.innerHTML = '<div class="note">Skopiowano do schowka.</div>'; }).catch(show);
     else show();
     return;
   }
