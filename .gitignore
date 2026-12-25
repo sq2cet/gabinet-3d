@@ -1,0 +1,7 @@
+# zdjęcia z budowy i skrypty pomocnicze — tylko lokalnie
+ref/
+# harness testowy
+_t.html
+# nieużywana stara panorama
+assets/widok.jpg
+.DS_Store
