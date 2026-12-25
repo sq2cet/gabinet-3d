@@ -1,11 +1,11 @@
-// Sprzęt na biurko — wymiary ze specyfikacji producentów.
+// Desk hardware — dimensions from the manufacturers' specs.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { CM, shadows, joint } from './common.js';
 
 const rb = (w, h, d, r, mat) => new THREE.Mesh(new RoundedBoxGeometry(w * CM, h * CM, d * CM, 3, r * CM), mat);
 
-// Ekran: pulpit macOS — tapeta, pasek menu, okna z „semaforami”, Dock
+// Screen: macOS desktop — wallpaper, menu bar, windows with "traffic lights", Dock
 function screenTexture(wide) {
   const c = document.createElement('canvas'); c.width = wide ? 2048 : 1024; c.height = wide ? 576 : 660;
   const x = c.getContext('2d'), W = c.width, H = c.height, u = H / 100;
@@ -17,12 +17,12 @@ function screenTexture(wide) {
     rg.addColorStop(0, 'rgba(255,255,255,0.16)'); rg.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = rg; x.fillRect(0, 0, W, H);
   }
   const rr = (X, Y, w, h, r) => { x.beginPath(); x.roundRect(X, Y, w, h, r); x.fill(); };
-  // pasek menu
+  // menu bar
   x.fillStyle = 'rgba(25,25,35,0.45)'; x.fillRect(0, 0, W, 3.2 * u);
   x.fillStyle = 'rgba(255,255,255,0.85)';
   for (let i = 0; i < 6; i++) rr(1.2 * u + i * 5.5 * u, 1 * u, (i ? 3.8 : 1.6) * u, 1.2 * u, 0.4 * u);
   for (let i = 0; i < 5; i++) rr(W - (4 + i * 4.2) * u, 1 * u, 2.6 * u, 1.2 * u, 0.4 * u);
-  // okna
+  // windows
   const wins = wide ? [[0.05, 0.12, 0.27, 0.66], [0.36, 0.09, 0.31, 0.72], [0.71, 0.15, 0.24, 0.56]] : [[0.1, 0.13, 0.62, 0.62], [0.48, 0.3, 0.42, 0.4]];
   for (const [a, b, w, h] of wins) {
     const X = a * W, Y = b * H, ww = w * W, hh = h * H;
@@ -43,14 +43,14 @@ function screenTexture(wide) {
 
 const screenMat = wide => { const t = screenTexture(wide); return new THREE.MeshStandardMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.55, roughness: 0.25 }); };
 
-// Poświata ekranu: reflektor skierowany przed ekran (natężenie ustawia panel „Oświetlenie”)
+// Screen glow: a spotlight aimed in front of the screen (intensity set in the "Oświetlenie" (Lighting) panel)
 function screenGlow(parent, x, y, z, tx, ty, tz, max) {
   const L = new THREE.SpotLight(0xdfe6ff, 0, 3.5, 1.15, 1, 2);
   L.position.set(x * CM, y * CM, z * CM); L.target.position.set(tx * CM, ty * CM, tz * CM);
   parent.add(L, L.target); L.userData.max = max; return L;
 }
 
-// Napis/logo na przezroczystym płótnie (np. „DELL” na brodzie, „MacBook Pro” na ramce)
+// Text/logo on a transparent canvas (e.g. "DELL" on the chin, "MacBook Pro" on the bezel)
 function labelTex(w, h, draw) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   draw(c.getContext('2d'), w, h);
@@ -60,7 +60,7 @@ function decal(parent, w, h, tex, x, y, z, opts = {}) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w * CM, h * CM), new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.35, metalness: opts.metal ?? 0.6, depthWrite: false }));
   m.position.set(x * CM, y * CM, z * CM); if (opts.ry) m.rotation.y = opts.ry; if (opts.rx) m.rotation.x = opts.rx; parent.add(m); return m;
 }
-// Prostokąt z zaokrąglonymi rogami (osobne promienie góra/dół) jako płaski kształt, UV 0..1
+// Rectangle with rounded corners (separate top/bottom radii) as a flat shape, UV 0..1
 function roundRectGeo(w, h, rTop, rBot) {
   const s = new THREE.Shape(), X = w / 2, Y = h / 2;
   s.moveTo(-X + rBot, -Y); s.lineTo(X - rBot, -Y); s.quadraticCurveTo(X, -Y, X, -Y + rBot); s.lineTo(X, Y - rTop); s.quadraticCurveTo(X, Y, X - rTop, Y);
@@ -70,9 +70,9 @@ function roundRectGeo(w, h, rTop, rBot) {
   g.scale(CM, CM, CM); return g;
 }
 
-// Dell UltraSharp 49 U4924DW: 117,11 cm szer.; panel 36,56 cm wys.; 3800R; wys. ze stopą 41,06–56,06; gł. ze stopą 26,07.
-// Obudowa: łukowa skorupa (wyciągnięty pierścień) z zaokrąglonymi krawędziami, wąskie ramki, broda z logo,
-// joystick pod prawym dolnym rogiem, garb z kratkami wentylacji, uchwyt VESA, kolumna z otworem na kable, płaska stopa.
+// Dell UltraSharp 49 U4924DW: 117.11 cm wide; panel 36.56 cm high; 3800R; height with stand 41.06–56.06; depth with stand 26.07.
+// Housing: curved shell (extruded ring) with rounded edges, thin bezels, chin with logo,
+// joystick under the bottom-right corner, hump with vent slots, VESA mount, column with cable hole, flat foot.
 export const dell = {
   id: 'dell-u4924dw',
   name: 'Dell UltraSharp U4924DW',
@@ -84,17 +84,17 @@ export const dell = {
     const black = new THREE.MeshStandardMaterial({ color: 0x0b0b0d, roughness: 0.45 });
     const slot = new THREE.MeshStandardMaterial({ color: 0x1b1c1f, roughness: 0.8 });
     const R = 380, chord = 117.11, half = Math.asin(chord / 2 / R), H = 36.56, lift = 9.5, T = 1.3;
-    const top = 0.75, chin = 2.2, sh = H - top - chin, sw = 2 * half * R - 1.5, zp = 4; // zp: lico ekranu na środku
+    const top = 0.75, chin = 2.2, sh = H - top - chin, sw = 2 * half * R - 1.5, zp = 4; // zp: screen face at the centre
     const P = new THREE.Group(); P.position.set(0, (lift + H / 2) * CM, zp * CM); g.add(P);
-    // skorupa: pierścieniowy wycinek (płaszczyzna xz) wyciągnięty na wysokość panelu
-    // fazka (bevelSize 0,3) poszerza kształt — zarys cofnięty o 0,3 cm, żeby lico skorupy nie wychodziło przed ekran
+    // shell: ring sector (xz plane) extruded to the panel height
+    // the bevel (bevelSize 0.3) widens the shape — outline inset by 0.3 cm so the shell face does not stick out in front of the screen
     const bv = 0.3, sh2 = new THREE.Shape(), a0 = Math.PI / 2 - half + bv / R, a1 = Math.PI / 2 + half - bv / R, c = CM;
     sh2.absarc(0, -R * c, (R + T - bv) * c, a0, a1, false);
     sh2.absarc(0, -R * c, (R + bv) * c, a1, a0, true);
     const shell = new THREE.ExtrudeGeometry(sh2, { depth: (H - 0.6) * c, bevelEnabled: true, bevelThickness: 0.3 * c, bevelSize: 0.3 * c, bevelSegments: 3, curveSegments: 120 });
     shell.rotateX(-Math.PI / 2); shell.translate(0, -(H / 2 - 0.3) * c, 0);
     P.add(new THREE.Mesh(shell, silver));
-    // czarne lico (ramki) i ekran — wycinki walca oglądane od środka
+    // black face (bezels) and screen — cylinder sectors viewed from the inside
     const arc = (r, h, span, mat, y = 0) => {
       const geo = new THREE.CylinderGeometry(r * c, r * c, h * c, 128, 1, true, Math.PI - span / 2, span);
       const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
@@ -102,7 +102,7 @@ export const dell = {
     };
     arc(R - 0.04, H - 0.2, 2 * half - 0.3 / R, black);
     const scr = arc(R - 0.1, sh, sw / R, screenMat(true), (chin - top) / 2);
-    // logo na brodzie
+    // logo on the chin
     const logo = labelTex(256, 128, (x, w, h) => {
       x.strokeStyle = x.fillStyle = '#b9bcc2'; x.lineWidth = 7; x.beginPath(); x.arc(w / 2, h / 2, 54, 0, 7); x.stroke();
       x.font = '700 40px "Helvetica Neue", Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
@@ -110,17 +110,17 @@ export const dell = {
       x.save(); x.translate(w / 2 - 6, h / 2 + 2); x.rotate(-0.42); x.fillText('E', 0, 0); x.restore();
     });
     decal(P, 3.2, 1.6, logo, 0, -H / 2 + chin / 2, 0.12);
-    // joystick i przycisk zasilania pod prawym dolnym rogiem
+    // joystick and power button under the bottom-right corner
     for (const [xx, r] of [[44, 0.35], [47.5, 0.45]]) {
       const zEdge = R - Math.sqrt(R * R - xx * xx) - 0.6;
       const j = new THREE.Mesh(new THREE.CylinderGeometry(r * c, r * c, 0.5 * c, 14), black); j.position.set(xx * c, (-H / 2 - 0.2) * c, (zEdge - 0.4) * c); P.add(j);
     }
-    // garb z elektroniką: zaokrąglona bryła + kratki wentylacji na górze + płyta VESA
+    // electronics hump: rounded body + vent slots on top + VESA plate
     const hump = rb(66, 27, 5.2, 2.4, silver); hump.position.set(0, -0.8 * c, (-T - 2.4) * c); P.add(hump);
     const hump2 = rb(48, 20, 3.4, 1.6, silverD); hump2.position.set(0, -1.6 * c, (-T - 6) * c); P.add(hump2);
-    for (let i = 0; i < 26; i++) { const v = new THREE.Mesh(new THREE.BoxGeometry(1.5 * c, 2.2 * c, 0.06 * c), slot); v.position.set((-26 + i * 2.08) * c, 10 * c, (-T - 5 - 0.02) * c); P.add(v); } // kratki na tylnej ścianie garbu
+    for (let i = 0; i < 26; i++) { const v = new THREE.Mesh(new THREE.BoxGeometry(1.5 * c, 2.2 * c, 0.06 * c), slot); v.position.set((-26 + i * 2.08) * c, 10 * c, (-T - 5 - 0.02) * c); P.add(v); } // vent slots on the back wall of the hump
     const vesa = rb(12, 12, 0.8, 0.5, silverD); vesa.position.set(0, -2 * c, (-T - 7.9) * c); P.add(vesa);
-    // kolumna z otworem na kable (kształt z otworem, wyciągnięty), lekko odchylona
+    // column with a cable hole (shape with a hole, extruded), slightly tilted
     const cs = new THREE.Shape(), cw = 8.6, chh = 33;
     cs.moveTo(-cw / 2 * c, 0); cs.lineTo(cw / 2 * c, 0); cs.lineTo(cw / 2 * c, chh * c); cs.lineTo(-cw / 2 * c, chh * c); cs.lineTo(-cw / 2 * c, 0);
     const hole = new THREE.Path(), hw = 2.4, hy0 = 4.5, hy1 = 12;
@@ -128,8 +128,8 @@ export const dell = {
     hole.absarc(0, (hy1 - hw) * c, hw * c, 0, Math.PI, false); hole.lineTo(-hw * c, (hy0 + hw) * c); cs.holes.push(hole);
     const colG = new THREE.ExtrudeGeometry(cs, { depth: 2.2 * c, bevelEnabled: true, bevelThickness: 0.5 * c, bevelSize: 0.5 * c, bevelSegments: 3, curveSegments: 16 });
     const col = new THREE.Mesh(colG, silver); col.position.set(0, 1.4 * c, -12.2 * c); col.rotation.x = -0.07; g.add(col);
-    const arm = rb(10, 7, 6.5, 1.2, silverD); arm.position.set(0, (lift + H / 2 - 2) * c, -9 * c); g.add(arm); // wysięgnik z zawiasem
-    // stopa: płaska płyta z zaokrąglonymi rogami + szyjka
+    const arm = rb(10, 7, 6.5, 1.2, silverD); arm.position.set(0, (lift + H / 2 - 2) * c, -9 * c); g.add(arm); // arm with hinge
+    // foot: flat plate with rounded corners + neck
     const bs = new THREE.Shape(), bw = 30, bd = 22.5, br = 4;
     bs.moveTo(-bw / 2 + br, -bd / 2); bs.lineTo(bw / 2 - br, -bd / 2); bs.quadraticCurveTo(bw / 2, -bd / 2, bw / 2, -bd / 2 + br); bs.lineTo(bw / 2, bd / 2 - br);
     bs.quadraticCurveTo(bw / 2, bd / 2, bw / 2 - br, bd / 2); bs.lineTo(-bw / 2 + br, bd / 2); bs.quadraticCurveTo(-bw / 2, bd / 2, -bw / 2, bd / 2 - br);
@@ -144,16 +144,16 @@ export const dell = {
   },
 };
 
-// MacBook Pro 16" (M3, 2023): 35,57 × 24,81 × 1,68 cm, gwiezdna czerń.
-// Podstawa z nóżkami i portami (lewa: MagSafe 3, 2× Thunderbolt, słuchawki; prawa: HDMI, Thunderbolt, SDXC),
-// klawiatura z pełnowymiarowym rzędem funkcyjnym i Touch ID, kratki głośników, gładzik, zawias,
-// klapa: ekran z zaokrąglonymi górnymi rogami i wcięciem kamery, napis na ramce, logo z tyłu.
+// MacBook Pro 16" (M3, 2023): 35.57 × 24.81 × 1.68 cm, space black.
+// Base with feet and ports (left: MagSafe 3, 2× Thunderbolt, headphones; right: HDMI, Thunderbolt, SDXC),
+// keyboard with a full-height function row and Touch ID, speaker grilles, trackpad, hinge,
+// lid: screen with rounded top corners and camera notch, text on the bezel, logo on the back.
 function appleShape(sz) {
   const k = sz * CM, s = new THREE.Shape(), V = (a, b) => [a * k, b * k];
   const m = (a, b) => s.moveTo(...V(a, b)), bz = (a, b, c2, d, e, f) => s.bezierCurveTo(...V(a, b), ...V(c2, d), ...V(e, f));
   m(0, 0.55);
   bz(0.12, 0.66, 0.42, 0.68, 0.5, 0.45);
-  bz(0.36, 0.38, 0.36, 0.1, 0.57, 0.02);        // nadgryzienie
+  bz(0.36, 0.38, 0.36, 0.1, 0.57, 0.02);        // bite
   bz(0.5, -0.25, 0.36, -0.46, 0.22, -0.46);
   bz(0.12, -0.46, 0.08, -0.4, 0, -0.4);
   bz(-0.08, -0.4, -0.12, -0.46, -0.22, -0.46);
@@ -180,20 +180,20 @@ export const macbook = {
     const keyM = new THREE.MeshStandardMaterial({ color: 0x0a0a0b, roughness: 0.62 });
     const glossy = new THREE.MeshStandardMaterial({ color: 0x050506, roughness: 0.15, metalness: 0.3 });
     const port = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.9 });
-    const W = 35.57, D = 24.81, feet = 0.12, bh = 0.84, lh = 0.72, B = feet + bh; // B = wierzch podstawy
-    // nóżki i podstawa
+    const W = 35.57, D = 24.81, feet = 0.12, bh = 0.84, lh = 0.72, B = feet + bh; // B = top of the base
+    // feet and base
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const f = new THREE.Mesh(new THREE.CylinderGeometry(0.8 * c, 0.8 * c, feet * c, 16), port); f.position.set(sx * (W / 2 - 2.6) * c, feet / 2 * c, sz * (D / 2 - 2.6) * c); g.add(f); }
     const base = rb(W, bh, D, 0.42, alu); base.position.y = (feet + bh / 2) * c; g.add(base);
-    // porty
+    // ports
     const portsL = [[-7.6, 1.6, 0.35], [-4.4, 0.95, 0.3], [-2.6, 0.95, 0.3], [5.6, 0.45, 0.45]];
     const portsR = [[-6.8, 1.45, 0.45], [-3.6, 0.95, 0.3], [5.2, 2.5, 0.22]];
     for (const [side, list] of [[-1, portsL], [1, portsR]]) for (const [z, len, hh] of list) {
       const pm = new THREE.Mesh(new THREE.BoxGeometry(0.06 * c, hh * c, len * c), port); pm.position.set(side * (W / 2 + 0.005) * c, (feet + bh / 2) * c, z * c); g.add(pm);
     }
-    // wnęka klawiatury
+    // keyboard well
     const kw = 27.6, kd = 11.75, kz = -D / 2 + 2.15 + kd / 2;
     const wl = new THREE.Mesh(new THREE.BoxGeometry(kw * c, 0.02 * c, kd * c), well); wl.position.set(0, (B + 0.005) * c, kz * c); g.add(wl);
-    // klawisze — skok 1,9 cm, czapka 1,65 cm
+    // keys — 1.9 cm pitch, 1.65 cm keycap
     const p = 1.9, k = 1.62, keys = [];
     const row = (z, list, hz = k, x0 = -kw / 2 + 0.15) => { let x = x0; for (const u of list) { keys.push([x + u * p / 2, z, u * p - (p - k), hz]); x += u * p; } return x; };
     const z0 = kz - kd / 2 + 0.15 + p / 2;
@@ -211,20 +211,20 @@ export const macbook = {
     g.add(im);
     const touch = rb(k, 0.1, k, 0.15, glossy); touch.position.set(tid[0] * c, (B + 0.06) * c, tid[1] * c); g.add(touch);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62 * c, 0.03 * c, 6, 32), alu); ring.rotation.x = Math.PI / 2; ring.position.set(tid[0] * c, (B + 0.115) * c, tid[1] * c); g.add(ring);
-    // kratki głośników
+    // speaker grilles
     const gt = grilleTexture();
     for (const sx of [-1, 1]) { const gr = new THREE.Mesh(new THREE.PlaneGeometry(2.9 * c, kd * c), new THREE.MeshStandardMaterial({ map: gt, roughness: 0.7, metalness: 0.4 })); gr.rotation.x = -Math.PI / 2; gr.position.set(sx * (kw / 2 + 0.35 + 1.45) * c, (B + 0.004) * c, kz * c); g.add(gr); }
-    // gładzik z obwódką
+    // trackpad with surround
     const tpw = 16, tpd = 9.9, tpz = D / 2 - 0.9 - tpd / 2;
     const tpO = rb(tpw + 0.12, 0.02, tpd + 0.12, 0.05, keyM); tpO.position.set(0, (B + 0.005) * c, tpz * c); g.add(tpO);
     const tp = rb(tpw, 0.03, tpd, 0.05, new THREE.MeshStandardMaterial({ color: 0x323338, metalness: 0.55, roughness: 0.22 })); tp.position.set(0, (B + 0.016) * c, tpz * c); g.add(tp);
-    // wycięcie na kciuk z przodu i listwa zawiasu z tyłu
+    // thumb cut-out at the front and hinge strip at the back
     const scoop = new THREE.Mesh(new THREE.CylinderGeometry(3 * c, 3 * c, 0.12 * c, 32, 1, false, Math.PI / 2, Math.PI), port); scoop.scale.z = 0.12; scoop.position.set(0, (B - 0.055) * c, (D / 2 - 0.02) * c); g.add(scoop);
     const hb = new THREE.Mesh(new THREE.CylinderGeometry(0.42 * c, 0.42 * c, 29.5 * c, 20), port); hb.rotation.z = Math.PI / 2; hb.position.set(0, (B - 0.05) * c, (-D / 2 + 0.35) * c); g.add(hb);
 
-    // klapa na zawiasie (tył podstawy) — przeciągana myszą jak drzwi
+    // hinged lid (back of the base) — dragged with the mouse like a door
     const hinge = joint(g, 0, B, -D / 2, { key: 'klapa', axis: 'x', wallsOnly: true, def: open, max: 135 });
-    // płyta klapy leży nad osią zawiasu (zamknięta — na podstawie, nie w niej)
+    // lid panel sits above the hinge axis (when closed — on top of the base, not inside it)
     const lp = new THREE.Group(); lp.position.z = -lh * c; hinge.add(lp);
     const lid = rb(W, D, lh, 0.38, alu); lid.position.set(0, D / 2 * c, lh / 2 * c); lp.add(lid);
     const bez = new THREE.Mesh(roundRectGeo(W - 0.5, D - 0.5, 0.9, 0.3), glossy); bez.position.set(0, D / 2 * c, (lh + 0.005) * c); lp.add(bez);
@@ -234,18 +234,18 @@ export const macbook = {
     const cam = new THREE.Mesh(new THREE.CircleGeometry(0.11 * c, 16), new THREE.MeshStandardMaterial({ color: 0x121a2a, roughness: 0.05, metalness: 0.6 })); cam.position.set(0, (sy + shh / 2 - 0.37) * c, (lh + 0.025) * c); lp.add(cam);
     const name = labelTex(512, 64, (x, w, h) => { x.fillStyle = '#8d8f95'; x.font = '500 34px "SF Pro Text","Helvetica Neue",Arial,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('MacBook Pro', w / 2, h / 2); });
     decal(lp, 3.4, 0.42, name, 0, (sy - shh / 2 - 0.4) * c / CM, lh + 0.02, { metal: 0.3 });
-    // logo na zewnętrznej stronie klapy
+    // logo on the outside of the lid
     const [ap, leaf] = appleShape(5.2);
     const logoM = new THREE.MeshStandardMaterial({ color: 0x17171a, metalness: 0.95, roughness: 0.12 });
     for (const sh of [ap, leaf]) { const lg = new THREE.Mesh(new THREE.ShapeGeometry(sh, 16), logoM); lg.rotation.y = Math.PI; lg.position.set(0, (D / 2 + 0.6) * c, -0.004 * c); lp.add(lg); }
-    hinge.rotation.x = (90 - open) * Math.PI / 180; // 90° = pionowo, 0° = zamknięty
+    hinge.rotation.x = (90 - open) * Math.PI / 180; // 90° = upright, 0° = closed
     shadows(g);
     g.userData.screen = { mat: scr.material, light: screenGlow(lp, 0, D / 2, 3, 0, D / 2 - 10, 120, 3), lid: hinge };
     return g;
   },
 };
 
-// Apple Magic Keyboard z blokiem numerycznym: 41,87 × 11,49 cm, wys. 0,41–1,09 cm (klin), aluminium + białe klawisze
+// Apple Magic Keyboard with Numeric Keypad: 41.87 × 11.49 cm, height 0.41–1.09 cm (wedge), aluminium + white keys
 export const keyboard = {
   id: 'magic-keyboard',
   name: 'Apple Magic Keyboard z blokiem numerycznym',
@@ -255,14 +255,14 @@ export const keyboard = {
     const W = 41.87, D = 11.49, h0 = 0.41, h1 = 1.09;
     const alu = new THREE.MeshStandardMaterial({ color: 0xd8d9dc, metalness: 0.85, roughness: 0.32 });
     const keyM = new THREE.MeshStandardMaterial({ color: 0xf7f7f5, roughness: 0.55 });
-    // klin: profil boczny wyciągnięty wzdłuż x
+    // wedge: side profile extruded along x
     const pr = new THREE.Shape();
     pr.moveTo(-D / 2 * CM, 0); pr.lineTo(D / 2 * CM, 0); pr.lineTo(D / 2 * CM, h0 * CM);
     pr.lineTo(-D / 2 * CM, h1 * CM); pr.lineTo(-D / 2 * CM, 0);
     const bg = new THREE.ExtrudeGeometry(pr, { depth: (W - 0.4) * CM, bevelEnabled: true, bevelThickness: 0.2 * CM, bevelSize: 0.15 * CM, bevelSegments: 2 });
     bg.rotateY(-Math.PI / 2); bg.translate((W - 0.4) / 2 * CM, 0, 0);
     const base = new THREE.Mesh(bg, alu); g.add(base);
-    // klawisze: 6 rzędów (funkcyjny niski), blok główny 15 j., blok nawigacji 3 j., blok numeryczny 4 j.
+    // keys: 6 rows (low function row), main block 15 u, navigation block 3 u, numeric keypad 4 u
     const p = 1.82, k = 1.52, slope = Math.atan((h1 - h0) / D);
     const surf = z => h0 + (h1 - h0) * (D / 2 - z) / D;
     const keysL = [];
@@ -276,7 +276,7 @@ export const keyboard = {
     rowsM.forEach((r, i) => row(z1 + i * p, k, xM, r));
     rowsN.forEach((r, i) => row(z1 + i * p, k, xN, r));
     rowsP.forEach((r, i) => row(z1 + i * p, k, xP, r));
-    keysL.push([xP + 3.5 * p, z1 + 3.5 * p, k, p + k]); // Enter na dwa rzędy
+    keysL.push([xP + 3.5 * p, z1 + 3.5 * p, k, p + k]); // two-row Enter
     const kg = new RoundedBoxGeometry(1 * CM, 0.22 * CM, 1 * CM, 2, 0.08 * CM);
     const im = new THREE.InstancedMesh(kg, keyM, keysL.length), m4 = new THREE.Matrix4();
     const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), slope);

@@ -1,14 +1,14 @@
-// Żyrandol: obręcz z ciemnego drewna, trzy plisowane abażury na mosiężnych miseczkach,
-// trzy oplatane sznury zebrane węzłem pod mosiężną rozetą.
-// Wymiary od użytkownika: obręcz Ø45 cm, wysokość obręczy 4 cm, abażur Ø15 (dół) / Ø11 (góra) × 11 cm,
-// cała lampa 67 cm (sufit → dół obręczy). Szerokość pasa obręczy (~2,3 cm) — ze zdjęcia od spodu.
-// Wysokość regulowana: params.drop, domyślnie 67 cm.
-// Żarówki: 0 i 1 na jednym obwodzie (przycisk „2”), 2 na drugim (przycisk „1”).
+// Chandelier: dark wood ring, three pleated shades on brass cups,
+// three braided cords gathered in a knot under a brass ceiling rose.
+// Dimensions from the user: ring Ø45 cm, ring height 4 cm, shade Ø15 (bottom) / Ø11 (top) × 11 cm,
+// whole lamp 67 cm (ceiling → bottom of the ring). Ring band width (~2.3 cm) — from a photo taken from below.
+// Adjustable height: params.drop, default 67 cm.
+// Bulbs: 0 and 1 on one circuit (button "2"), 2 on the other (button "1").
 import * as THREE from 'three';
 import { CM, shadows } from './common.js';
 
 const D = 45, BAND = 2.3, RING_H = 4;
-const SH_B = 7.5, SH_T = 5.5, SH_H = 11, SH_Y = RING_H + 3.4; // abażur: promienie dół/góra, wysokość, dół nad spodem obręczy
+const SH_B = 7.5, SH_T = 5.5, SH_H = 11, SH_Y = RING_H + 3.4; // shade: bottom/top radii, height, bottom above the underside of the ring
 
 function ropeTexture() {
   const c = document.createElement('canvas'); c.width = 32; c.height = 64;
@@ -21,7 +21,7 @@ function ropeTexture() {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
-// plisowany stożek: promień moduluje fala trójkątna
+// pleated cone: radius modulated by a triangle wave
 function pleatedShade(rb, rt, h, n) {
   const geo = new THREE.CylinderGeometry(rt * CM, rb * CM, h * CM, n * 4, 1, true);
   const pos = geo.attributes.position;
@@ -36,13 +36,13 @@ function pleatedShade(rb, rt, h, n) {
 export default {
   id: 'zyrandol',
   name: 'Żyrandol z obręczą',
-  dims: { w: 60, d: 60, h: 67 }, // obrys z abażurami (wystają poza obręcz)
+  dims: { w: 60, d: 60, h: 67 }, // footprint including the shades (they stick out beyond the ring)
   diam: D,
   ceiling: true,
   collide: [{ x: 0, z: 0, w: 60, d: 60, y0: 0, y1: SH_Y + SH_H + 0.5 }],
   build({ drop = 67 } = {}) {
     const g = new THREE.Group();
-    const wood = new THREE.MeshStandardMaterial({ color: 0x3a281c, roughness: 0.82 }); // matowe drewno
+    const wood = new THREE.MeshStandardMaterial({ color: 0x3a281c, roughness: 0.82 }); // matte wood
     const brass = new THREE.MeshStandardMaterial({ color: 0xc8a454, metalness: 1, roughness: 0.3 });
     const darkBrass = new THREE.MeshStandardMaterial({ color: 0x4a3d26, metalness: 0.8, roughness: 0.5 });
     const rt = ropeTexture(); rt.repeat.set(1, 40);
@@ -55,7 +55,7 @@ export default {
       m.position.set(x * CM, y * CM, z * CM); g.add(m); return m;
     };
 
-    // obręcz: pas 2,3 cm × 4 cm
+    // ring: 2.3 cm × 4 cm band
     const R = D / 2, ring = new THREE.Shape();
     ring.absarc(0, 0, R * CM, 0, Math.PI * 2, false);
     const hole = new THREE.Path(); hole.absarc(0, 0, (R - BAND) * CM, 0, Math.PI * 2, true); ring.holes.push(hole);
@@ -63,12 +63,12 @@ export default {
     rg.rotateX(-Math.PI / 2); rg.translate(0, 0.2 * CM, 0);
     g.add(new THREE.Mesh(rg, wood));
 
-    // abażury z oprawkami (na osi pasa obręczy)
+    // shades with lamp holders (on the ring band axis)
     const Rc = R - BAND / 2, bulbs = [], lights = [], shadeMats = [];
     const shadeGeo = pleatedShade(SH_B, SH_T, SH_H, 30);
     for (let i = 0; i < 3; i++) {
       const a = Math.PI / 2 + i * Math.PI * 2 / 3, x = Math.cos(a) * Rc, z = Math.sin(a) * Rc;
-      // mosiężna miseczka na obręczy + ciemna gwintowana oprawka E14
+      // brass cup on the ring + dark threaded E14 lamp holder
       lathe([[0, 0], [2.3, 0], [2.8, 0.35], [2.6, 0.8], [1.5, 1.2], [1.2, 1.4], [0, 1.4]], brass, RING_H, x, z);
       const sock = new THREE.Mesh(new THREE.CylinderGeometry(1.25 * CM, 1.25 * CM, 3.4 * CM, 20), darkBrass);
       sock.position.set(x * CM, (RING_H + 1.4 + 1.7) * CM, z * CM); g.add(sock);
@@ -76,7 +76,7 @@ export default {
         const th = new THREE.Mesh(new THREE.TorusGeometry(1.27 * CM, 0.08 * CM, 4, 24), darkBrass);
         th.rotation.x = Math.PI / 2; th.position.set(x * CM, (RING_H + 2.2 + k * 0.6) * CM, z * CM); g.add(th);
       }
-      // żarówka-świeczka E14
+      // E14 candle bulb
       const bm = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2, emissive: 0xffd9a6, emissiveIntensity: 0 });
       lathe([[0.9, 0], [1.6, 0.6], [1.75, 2.2], [1.5, 4], [0.9, 5.4], [0.35, 6.2], [0, 6.4]], bm, RING_H + 4.8, x, z);
       bulbs.push(bm);
@@ -87,7 +87,7 @@ export default {
         const bind = new THREE.Mesh(new THREE.TorusGeometry(rr * CM, 0.18 * CM, 6, 48), sm);
         bind.rotation.x = Math.PI / 2; bind.position.set(x * CM, yy * CM, z * CM); g.add(bind);
       }
-      // druciany pająk abażuru (górny krąg → oprawka)
+      // wire shade spider (top ring → lamp holder)
       for (let k = 0; k < 3; k++) {
         const b = k * Math.PI * 2 / 3, p0 = P(x + Math.cos(b) * SH_T, SH_Y + SH_H - 0.2, z + Math.sin(b) * SH_T), p1 = P(x + Math.cos(b) * 1.3, RING_H + 4.2, z + Math.sin(b) * 1.3);
         const v = new THREE.Vector3().subVectors(p1, p0), wire = new THREE.Mesh(new THREE.CylinderGeometry(0.06 * CM, 0.06 * CM, v.length(), 4), darkBrass);
@@ -96,7 +96,7 @@ export default {
       const L = new THREE.PointLight(0xffcf98, 0, 0, 2); L.position.set(x * CM, (RING_H + 7.5) * CM, z * CM); g.add(L); lights.push(L);
     }
 
-    // sznury: węzeł pod rozetą → trzy sznury do wewnętrznej krawędzi obręczy (między abażurami), z węzłami nad obręczą
+    // cords: knot under the rose → three cords to the inner edge of the ring (between the shades), with knots above the ring
     const top = drop, canH = 6.5, knotY = top - canH - 3.5;
     const seg = (p0, p1, r, mat) => {
       const v = new THREE.Vector3().subVectors(p1, p0), len = v.length();
@@ -114,7 +114,7 @@ export default {
     }
     const tk = new THREE.Mesh(new THREE.SphereGeometry(1.4 * CM, 16, 12), knotM); tk.scale.y = 1.35; tk.position.copy(P(0, knotY, 0)); g.add(tk);
     seg(P(0, knotY + 1.5, 0), P(0, top - canH, 0), 0.5, rope);
-    // mosiężna rozeta-kielich
+    // brass cup-shaped ceiling rose
     lathe([[0, 0], [0.6, 0], [1.6, 0.4], [2.5, 1.6], [3.0, 3.4], [3.2, 5.2], [3.25, canH], [0, canH]], brass, top - canH);
 
     shadows(g);

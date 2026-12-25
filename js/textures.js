@@ -1,12 +1,12 @@
-// Tekstury: drewno mebli liczone proceduralnie piksel po pikselu (słoje/katedry, włókna, pory, mikrofazy;
-// mapy kolor + relief (bump) + chropowatość) oraz kafle paneli podłogowych wczytywane z assets/podlogi.
-// Tu też pomocnicze zwalnianie zasobów GPU przy przebudowie modeli.
+// Textures: furniture wood generated procedurally pixel by pixel (growth rings/cathedrals, fibres, pores, micro-bevels;
+// colour + relief (bump) + roughness maps) and floor-panel tiles loaded from assets/podlogi.
+// Also helpers that free GPU resources when models are rebuilt.
 import * as THREE from 'three';
 
-// Oznacza materiał/teksturę jako współdzieloną — disposeTree jej nie zwolni.
+// Marks a material/texture as shared, so disposeTree will not free it.
 export function keep(x) { x.userData.keep = true; return x; }
-// Zwalnia geometrie, materiały i tekstury poddrzewa (przed usunięciem go ze sceny) oraz mapy cieni świateł.
-// Pomija zasoby oznaczone keep(); bierze też oryginalne materiały schowane w userData.mat0 (przekrój).
+// Frees a subtree's geometries, materials and textures (before removing it from the scene) and light shadow maps.
+// Skips resources marked with keep(); also takes the original materials stashed in userData.mat0 (section view).
 export function disposeTree(root) {
   const mats = new Set();
   root.traverse(o => {
@@ -27,7 +27,7 @@ export function rng(seed) {
 }
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-// Szum wartości 2D; z okresem (px, py) w jednostkach siatki — do tekstur bezszwowych
+// 2D value noise; periodic with (px, py) in grid units, for seamless textures
 function makeNoise(seed) {
   const R = rng(seed), vals = new Float32Array(256), perm = new Uint8Array(512);
   for (let i = 0; i < 256; i++) { vals[i] = R(); perm[i] = i; }
@@ -60,10 +60,10 @@ function tex(cv, srgb = true) {
   return t;
 }
 
-// ---------- podłogi: panele winylowe Quick-Step (Liv, Fuse) ----------
-// Kafle złożone ze zdjęć próbek producenta: deski ułożone klasycznie w pas, styki przesunięte losowo.
-// Liv: deska 121,92 × 18,415 cm (paczka 4,49 m² = 20 szt.); Fuse: 150 × 22,86 cm (paczka 4,115 m² = 12 szt.).
-// Plik <id>.jpg — kolor (kafel size × size cm), <id>-b.jpg — relief (fugi, słoje), <id>-t.jpg — miniatura.
+// ---------- floors: Quick-Step vinyl planks (Liv, Fuse) ----------
+// Tiles assembled from the manufacturer's sample photos: planks laid in classic rows, joints offset at random.
+// Liv: plank 121.92 × 18.415 cm (pack 4.49 m² = 20 pcs); Fuse: 150 × 22.86 cm (pack 4.115 m² = 12 pcs).
+// File <id>.jpg: colour (tile size × size cm), <id>-b.jpg: relief (joints, grain), <id>-t.jpg: thumbnail.
 const LIV = { line: 'Liv', size: 294.52, plank: '121,9 × 18,4 cm' }, FUSE = { line: 'Fuse', size: 297.0, plank: '150 × 22,9 cm' };
 export const FLOORS = [
   { id: 'qs-liv-country-charm-medium-brown', name: 'Country Charm Medium Brown', code: 'SGSPC20316', ...LIV },
@@ -87,15 +87,15 @@ export function floorTexture(id) {
   return (cache[id] = { map: keep(map), bump: keep(bump) });
 }
 
-// ---------- dąb bejcowany na czarno (meble) ----------
-// Kafel 50 cm, bezszwowy; słoje wzdłuż osi v (pionowo na canvasie). Pory jaśniejsze (wosk/przetarcia).
+// ---------- black-stained oak (furniture) ----------
+// 50 cm seamless tile; grain along the v axis (vertical on the canvas). Pores are lighter (wax/wear).
 let oak = null;
 export function blackOak() {
   if (oak) return oak;
   const px = 1024, ppc = px / 50, n = makeNoise(42), n2 = makeNoise(43), n3 = makeNoise(44);
   const cC = canvas(px), cB = canvas(px), cR = canvas(px);
   const iC = cC.getContext('2d').createImageData(px, px), iB = cB.getContext('2d').createImageData(px, px), iR = cR.getContext('2d').createImageData(px, px);
-  const K = 34; // liczba słojów na kafel (całkowita = bezszwowo)
+  const K = 34; // number of rings per tile (integer = seamless)
   for (let y = 0; y < px; y++) {
     const v = y / px;
     for (let x = 0; x < px; x++) {
@@ -105,15 +105,15 @@ export function blackOak() {
       const f = r - Math.floor(r);
       const late = sstep(0.55, 0.85, f) * (1 - sstep(0.92, 1, f));
       const fiber = n2(u * 90, v * 6, 90, 6) - 0.5;
-      const pore = Math.max(0, n2(u * 420 + 7, v * 44 + 3, 420, 44) - 0.84) * 6.25;  // drobne kreski porów wzdłuż słojów
-      const ray = Math.max(0, n3(u * 30, v * 120, 30, 120) - 0.9) * 10;          // promienie rdzeniowe dębu
+      const pore = Math.max(0, n2(u * 420 + 7, v * 44 + 3, 420, 44) - 0.84) * 6.25;  // fine pore streaks along the grain
+      const ray = Math.max(0, n3(u * 30, v * 120, 30, 120) - 0.9) * 10;          // oak medullary rays
       const patch = fbm(n3, u * 3, v * 3, 3, 3, 3);
       let l = 14 + late * -5 + fiber * 5 + patch * 6 + pore * 16 + ray * 5;
       const i = (y * px + x) * 4;
       iC.data[i] = l * 1.18; iC.data[i + 1] = l * 0.98; iC.data[i + 2] = l * 0.82; iC.data[i + 3] = 255;
       const b = 0.62 - pore * 0.5 - late * 0.1 + fiber * 0.12 + ray * 0.08;
       iB.data[i] = iB.data[i + 1] = iB.data[i + 2] = Math.max(0, Math.min(1, b)) * 255; iB.data[i + 3] = 255;
-      const rr = 0.8 + pore * 0.2 + late * 0.04 + (patch - 0.5) * 0.08; // mat (bejca bez lakieru)
+      const rr = 0.8 + pore * 0.2 + late * 0.04 + (patch - 0.5) * 0.08; // matte (stain without lacquer)
       iR.data[i] = iR.data[i + 1] = iR.data[i + 2] = Math.max(0, Math.min(1, rr)) * 255; iR.data[i + 3] = 255;
     }
   }
@@ -121,7 +121,7 @@ export function blackOak() {
   return (oak = { map: keep(tex(cC)), bump: keep(tex(cB, false)), rough: keep(tex(cR, false)) });
 }
 
-// Tarcza zegara: posrebrzana, cyfry arabskie w stylu art déco
+// Clock dial: silver-plated, Art Deco Arabic numerals
 export function dialTexture() {
   const px = 1024, cv = canvas(px), ctx = cv.getContext('2d'), c = px / 2;
   const g = ctx.createRadialGradient(c * 0.8, c * 0.7, 20, c, c, c);
@@ -150,7 +150,7 @@ export function dialTexture() {
   return tex(cv);
 }
 
-// Mosiężne wahadło — promienisty wzór
+// Brass pendulum: radial pattern
 export function sunburstTexture() {
   const px = 512, cv = canvas(px), ctx = cv.getContext('2d'), c = px / 2;
   const g = ctx.createRadialGradient(c * 0.85, c * 0.8, 10, c, c, c);

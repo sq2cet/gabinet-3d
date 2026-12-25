@@ -1,4 +1,4 @@
-// Rejestr mebli (klucz = type w LAYOUT). Nowy mebel = nowy moduł (kontrakt w common.js) dopisany tutaj.
+// Furniture registry (key = type in LAYOUT). A new piece of furniture = a new module (contract in common.js) registered here.
 import regal from './regal.js';
 import biurko from './biurko.js';
 import zegar from './zegar.js';

@@ -1,71 +1,75 @@
 # Gabinet 3D
 
-Interaktywny model 3D gabinetu (pokój 320 × 405 cm, wysokość 260 cm) w przeglądarce, zbudowany na Three.js.
-Widok można obracać i przybliżać, meble przestawiać, a drzwiczki, szuflady, szyby, klapę laptopa,
-drzwi i okno otwierać przeciąganiem myszą. Kolory ścian, podłogi, drzwi, taras i oświetlenie (pozycja słońca
-wg daty i godziny) ustawia się w panelu z prawej.
+An interactive 3D model of a home office (room 320 × 405 cm, 260 cm high) that runs in the browser, built with Three.js.
+You can orbit and zoom the view, rearrange the furniture, and open cabinet doors, drawers, sliding glass, the laptop lid,
+the room door and the window by dragging them. Wall colours, flooring, the door, the terrace and the lighting (sun
+position by date and time of day) are set in the side panel.
 
-## Uruchomienie
+The user interface is in Polish.
 
-Strona to statyczne pliki — bez instalacji i bez budowania. Moduły ES wymagają serwera HTTP
-(nie zadziała z `file://`):
+**Live:** https://sq2cet.github.io/gabinet-3d/
+
+## Running locally
+
+The site is plain static files: nothing to install, no build step. ES modules need an HTTP server
+(opening `index.html` via `file://` will not work):
 
 ```sh
 python3 -m http.server 8000
-# potem otwórz http://localhost:8000
+# then open http://localhost:8000
 ```
 
-Three.js 0.160 ładuje się z CDN (jsDelivr) przez `importmap` w `index.html`, więc potrzebny jest internet.
-Można też wystawić katalog na dowolnym hostingu statycznym (np. GitHub Pages).
+Three.js 0.160 is loaded from the jsDelivr CDN through the `importmap` in `index.html`, so an internet connection is required.
+The folder can be served from any static host (e.g. GitHub Pages).
 
-Ustawienia i układ mebli zapisują się w `localStorage` przeglądarki — każdy odwiedzający ma własny układ.
-Przycisk „Kopiuj układ (JSON)” pozwala go przesłać dalej.
+Settings and the furniture layout are saved in the browser's `localStorage`, so every visitor has their own layout.
+The "Kopiuj układ (JSON)" button copies the current layout to the clipboard so it can be shared.
 
-## Sterowanie
+## Controls
 
-| Akcja | Jak |
+| Action | How |
 |---|---|
-| Obrót widoku | przeciągnij tło |
-| Zoom | kółko myszy |
-| Przesuw widoku | prawy przycisk |
-| Przestawienie mebla | przeciągnij mebel |
-| Obrót mebla | prawy przycisk / Ctrl + przeciąganie, pomarańczowy pierścień, klawisze R (90°), Q/E (15°) |
-| Drzwiczki, szuflady, szyby, sofa | przeciągnij element |
+| Orbit the view | drag the background |
+| Zoom | mouse wheel |
+| Pan | right mouse button |
+| Move a piece of furniture | drag it |
+| Rotate a piece of furniture | right button / Ctrl + drag, the orange ring, keys R (90°), Q/E (15°) |
+| Doors, drawers, glass, sofa bed | drag the part |
 
-Meble nie wchodzą w ściany ani w siebie nawzajem; elementy ruchome zatrzymują się na przeszkodzie,
-a odbojnik drzwi pokoju uwzględnia ściany i meble.
+Furniture cannot pass through walls or other furniture; moving parts stop at the first obstacle,
+and the room door's stop angle takes both walls and furniture into account.
 
-## Struktura
+## Structure
 
 ```
-index.html              strona, style, importmap
-js/config.js            geometria pokoju (rzut, otwory, osprzęt) i domyślny układ mebli — wymiary w cm
-js/room.js              ściany, podłoga, sufit, drzwi, okno, listwy, gniazdka; przekrój (ukrywanie ścian)
-js/outside.js           świat za oknem (taras, trawnik, łąka, las, niebo) i korytarz za drzwiami
-js/textures.js          tekstury drewna (proceduralne) i paneli podłogowych
-js/app.js               scena, stan, panel ustawień, kolizje, przeciąganie, oświetlenie i słońce
-js/furniture/common.js  wspólne materiały i pomocnicze bryły; kontrakt modułu mebla
-js/furniture/*.js       po jednym module na mebel, rejestr w index.js
-assets/podlogi/         kafle paneli winylowych (kolor, relief, miniatura)
-assets/taras/           kafle desek tarasowych
+index.html              page, styles, importmap
+js/config.js            room geometry (plan, openings, electrical fixtures) and the default furniture layout, in cm
+js/room.js              walls, floor, ceiling, door, window, skirting, sockets; cutaway (hiding walls facing the camera)
+js/outside.js           the world outside the window (terrace, lawn, meadow, forest, sky) and the corridor behind the door
+js/textures.js          wood textures (procedural) and floor panel tiles; GPU resource disposal helpers
+js/app.js               scene, state, settings panel, collisions, dragging, lighting and the sun
+js/furniture/common.js  shared materials and geometry helpers; the furniture module contract
+js/furniture/*.js       one module per piece of furniture, registered in index.js
+assets/podlogi/         vinyl floor tiles (colour, bump, thumbnail)
+assets/taras/           terrace decking tiles
 ```
 
-Jednostki: konfiguracja w centymetrach, scena w metrach (`CM = 0.01`). Rzut: x w prawo, y w głąb
-(= oś z sceny). Ściana z oknem leży na z = 0 i jest skierowana na północ.
+Units: the configuration is in centimetres, the scene in metres (`CM = 0.01`). Plan coordinates: x to the right,
+y into the room (= the scene's z axis). The window wall lies at z = 0 and faces north.
 
-## Dodanie mebla
+## Adding a piece of furniture
 
-1. Utwórz `js/furniture/<nazwa>.js` eksportujący `{ id, name, dims: { w, d, h }, build(params) }`.
-   `build` zwraca `THREE.Group` z początkiem w środku podstawy na podłodze, frontem w stronę +z, w metrach.
-   Opcjonalne pola (`collide`, `variants`, `actions`, `wall`, `ceiling`, `surface`) opisuje nagłówek
+1. Create `js/furniture/<name>.js` exporting `{ id, name, dims: { w, d, h }, build(params) }`.
+   `build` returns a `THREE.Group` whose origin is the centre of the base on the floor, front facing +z, in metres.
+   The optional fields (`collide`, `variants`, `actions`, `wall`, `ceiling`, `surface`) are documented at the top of
    `js/furniture/common.js`.
-2. Dopisz go do `CATALOG` w `js/furniture/index.js`.
-3. Dodaj wpis do `LAYOUT` w `js/config.js` (położenie w cm, obrót w stopniach).
+2. Add it to `CATALOG` in `js/furniture/index.js`.
+3. Add an entry to `LAYOUT` in `js/config.js` (position in cm, rotation in degrees).
 
-## Źródła danych
+## Data sources
 
-- Wymiary mebli IKEA (MARKUS, JÄRINGSHOLM) — strony produktów i instrukcje montażu IKEA; brakujące wymiary
-  oszacowane ze zdjęć (opisane w nagłówkach modułów).
-- Monitor Dell U4924DW, MacBook Pro 16", Magic Keyboard — specyfikacje producentów.
-- Kafle podłóg (winyl Quick-Step, kolekcje Liv i Fuse) i desek tarasowych (Liderwood) przygotowane na podstawie zdjęć produktów
-  producentów; nazwy produktów należą do ich właścicieli.
+- IKEA furniture dimensions (MARKUS, JÄRINGSHOLM): IKEA product pages and assembly instructions; missing dimensions
+  were estimated from photos (noted in each module's header).
+- Dell U4924DW monitor, MacBook Pro 16", Magic Keyboard: manufacturer specifications.
+- Floor tiles (Quick-Step vinyl, Liv and Fuse collections) and terrace boards (Liderwood) were prepared from the
+  manufacturers' product photos; product names belong to their respective owners.

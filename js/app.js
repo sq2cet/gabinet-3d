@@ -1,8 +1,8 @@
-// Gabinet 3D — aplikacja: scena, stan (localStorage), panel ustawień, meble (kolizje, przeciąganie, przeguby),
-// oświetlenie (słońce wg daty i godziny, żyrandol, ekrany) i widoki kamery.
-// Jednostki: stan i konfiguracja w cm, scena w metrach (CM = 0.01). Rzut: x → x sceny, y → z sceny; ściana z oknem = północ.
-// Sekcje: stan · scena · meble · kolizje · przeguby mebli · pomieszczenie · oświetlenie · widoki · zaznaczenie ·
-//         wskaźnik (mysz) · klawiatura · panel · pętla renderowania.
+// Gabinet 3D — app: scene, state (localStorage), settings panel, furniture (collisions, dragging, joints),
+// lighting (sun by date and time, chandelier, screens) and camera views.
+// Units: state and config in cm, scene in meters (CM = 0.01). Floor plan: x → scene x, y → scene z; window wall = north.
+// Sections: state · scene · furniture · collisions · furniture joints · room · lighting · views · selection ·
+//           pointer (mouse) · keyboard · panel · render loop.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -17,18 +17,18 @@ const CM = 0.01, DEG = Math.PI / 180;
 const KEY = 'gabinet3d-v1';
 const $ = id => document.getElementById(id);
 
-// ---------- stan ----------
+// ---------- state ----------
 const WALL_COLORS = [
   ['Biel ciepła', '#f1eee8'], ['Szary jasny', '#e3e2df'], ['Greige', '#dcd5ca'], ['Kaszmir', '#e1d4c2'],
   ['Szałwia', '#d3d9c5'], ['Oliwka jasna', '#d6d8be'], ['Butelkowa zieleń jasna', '#c2d9ce'], ['Granat jasny', '#c6d4e9'],
   ['Szaroniebieski jasny', '#c8d8e6'], ['Terakota jasna', '#ecd0c3'], ['Ochra jasna', '#e6d3b5'], ['Grafit jasny', '#d0d3d6'],
   ['Czekolada jasna', '#e2cec3'], ['Bordo jasne', '#e9cdcd'],
 ];
-// dawna (ciemna) paleta → jasne odpowiedniki, żeby zapisany stan nie zostawił ciemnych ścian
+// old (dark) palette → light equivalents, so a saved state does not bring back dark walls
 const OLD_WALL = { '#d6cfc4': '#dcd5ca', '#cbbba6': '#e1d4c2', '#b5bca6': '#d3d9c5', '#7d7f5e': '#d6d8be', '#2f4a3e': '#c2d9ce', '#26344a': '#c6d4e9', '#8a99a6': '#c8d8e6', '#b8664a': '#ecd0c3', '#c99a4b': '#e6d3b5', '#3f4144': '#d0d3d6', '#4a3a31': '#e2cec3', '#5e2a2e': '#e9cdcd' };
-// Położenie działki (słońce): centralna Polska, współrzędne zaokrąglone
+// Site location (for the sun): central Poland, rounded coordinates
 const SITE = { lat: 52.0, lon: 18.5 };
-// n — dzień roku; tz — strefa (CET +1 / CEST +2)
+// n — day of year; tz — time zone (CET +1 / CEST +2)
 const SUN_DATES = [{ id: 'mar', name: '20 marca', n: 79, tz: 1 }, { id: 'jun', name: '21 czerwca', n: 172, tz: 2 }, { id: 'sep', name: '22 września', n: 265, tz: 2 }, { id: 'dec', name: '21 grudnia', n: 355, tz: 1 }];
 const DEF = {
   walls: ROOM.walls.map(() => '#f1eee8'),
@@ -39,8 +39,8 @@ const DEF = {
   door: { style: 'vector-b', color: '#f3f1ec', handle: 'Czarna', hinge: ROOM.openings.find(o => o.type === 'door')?.hinge || 'start', swing: 'in', open: 35 },
   window: { frame: '#f4f4f2', sill: '#f1f0ec', sashSide: ROOM.openings.find(o => o.type === 'window')?.sashSide || 'right', open: 0 },
   view: { cut: 'auto', ceiling: true, elec: true },
-  // oświetlenie: godzina lokalna 0–24 (czas letni/zimowy wg daty), dzień z SUN_DATES,
-  // żyrandol (off / 2 / 1 / 3 żarówki), moc żarówek %, jasność ekranów %
+  // lighting: local time 0–24 (summer/winter time by date), day from SUN_DATES,
+  // chandelier (off / 2 / 1 / 3 bulbs), bulb power %, screen brightness %
   light: { time: 13, date: 'jun', lamp: 'off', power: 80, monitor: 70, laptop: 70 },
   layout: {},
 };
@@ -51,11 +51,11 @@ function merge(base, add) {
   for (const k of Object.keys(add)) out[k] = (base[k] && typeof base[k] === 'object' && !Array.isArray(base[k])) ? merge(base[k], add[k]) : add[k];
   return out;
 }
-// Walidacja stanu wczytanego z localStorage: nieznane wartości → domyślne (stan trafia też do innerHTML i do sceny).
+// Validate state loaded from localStorage: unknown values → defaults (state also ends up in innerHTML and the scene).
 const HEX = /^#[0-9a-f]{6}$/i;
 const numOr = (v, d, lo = -Infinity, hi = Infinity) => (typeof v === 'number' && Number.isFinite(v)) ? Math.min(hi, Math.max(lo, v)) : d;
 function fix(s) {
-  // ściany: tyle kolorów, ile ścian; dawna ciemna paleta → jasne odpowiedniki
+  // walls: one color per wall; old dark palette → light equivalents
   const w = Array.isArray(s.walls) ? s.walls : [];
   s.walls = DEF.walls.map((d, i) => { const c = String(w[i] ?? d).toLowerCase(); return OLD_WALL[c] || (HEX.test(c) ? c : d); });
   if (!FLOORS.some(f => f.id === s.floor)) s.floor = DEF.floor;
@@ -71,8 +71,8 @@ function fix(s) {
   if (!SUN_DATES.some(d => d.id === s.light.date)) s.light.date = DEF.light.date;
   s.light.time = numOr(s.light.time, DEF.light.time, 0, 24);
   for (const k of ['power', 'monitor', 'laptop']) s.light[k] = numOr(s.light[k], DEF.light[k], 0, 100);
-  delete s.light.day; delete s.view.lamp; // pola z dawnych wersji
-  // układ mebli: tylko znane meble, liczby jako liczby, warianty z listy
+  delete s.light.day; delete s.view.lamp; // fields from older versions
+  // furniture layout: known items only, numeric fields must be numbers, variants from the list
   if (!s.layout || typeof s.layout !== 'object' || Array.isArray(s.layout)) s.layout = {};
   for (const [id, L] of Object.entries(s.layout)) {
     const base = LAYOUT.find(l => l.id === id);
@@ -85,19 +85,19 @@ function fix(s) {
   return s;
 }
 let state = clone(DEF);
-try { const s = localStorage.getItem(KEY); if (s) state = fix(merge(clone(DEF), JSON.parse(s))); } catch (e) { /* brak pamięci */ }
+try { const s = localStorage.getItem(KEY); if (s) state = fix(merge(clone(DEF), JSON.parse(s))); } catch (e) { /* storage unavailable */ }
 let saveT = 0;
 function save() {
   clearTimeout(saveT);
-  saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* ignoruj */ } }, 250);
+  saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* ignore */ } }, 250);
 }
 const lay = id => ({ ...LAYOUT.find(l => l.id === id), ...(state.layout[id] || {}) });
 
-// ---------- scena ----------
+// ---------- scene ----------
 const canvas = $('c'), stage = $('stage');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.VSMShadowMap; // miękkie półcienie (rozmycie mapy cieni)
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.VSMShadowMap; // soft penumbrae (blurred shadow map)
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 setAniso(renderer.capabilities.getMaxAnisotropy());
@@ -106,7 +106,7 @@ const scene = new THREE.Scene();
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
 
-const camera = new THREE.PerspectiveCamera(42, 1, 0.03, 450); // daleko: las 100–140 m i niebo 300 m za oknem
+const camera = new THREE.PerspectiveCamera(42, 1, 0.03, 450); // far plane: forest at 100–140 m and sky at 300 m outside the window
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true; controls.dampingFactor = 0.08;
 controls.maxPolarAngle = Math.PI / 2 - 0.02; controls.minDistance = 0.25; controls.maxDistance = 16;
@@ -117,18 +117,18 @@ const H = ROOM.height;
 const RB = { x0: Math.min(...ROOM.points.map(p => p[0])), x1: Math.max(...ROOM.points.map(p => p[0])), y0: Math.min(...ROOM.points.map(p => p[1])), y1: Math.max(...ROOM.points.map(p => p[1])) };
 
 const sun = new THREE.DirectionalLight(0xfff1de, 2.4);
-sun.position.copy(C).add(new THREE.Vector3(1.2, 3.0, -3.6)); // z zewnątrz, od strony okna
+sun.position.copy(C).add(new THREE.Vector3(1.2, 3.0, -3.6)); // from outside, on the window side
 sun.target.position.copy(C); scene.add(sun, sun.target);
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 0.5, far: 14 });
 sun.shadow.camera.updateProjectionMatrix();
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
-sun.shadow.radius = 4; sun.shadow.blurSamples = 12; // miękki półcień (większy promień VSM gasi plamę słońca w świetle okna)
+sun.shadow.radius = 4; sun.shadow.blurSamples = 12; // soft penumbra (a larger VSM radius washes out the sun patch cast through the window)
 const hemi = new THREE.HemisphereLight(0xf4f6fb, 0x8a7a66, 0.35); scene.add(hemi);
-// światło lampy odbite od (niewidocznego) sufitu i ścian — rozproszone, ciepłe, z góry
+// lamp light bounced off the (invisible) ceiling and walls — diffuse, warm, from above
 const bounce = new THREE.HemisphereLight(0xffe0b8, 0x5a4636, 0); scene.add(bounce);
 
-// świat za otworami: krajobraz za oknem i korytarz za drzwiami
+// world beyond the openings: landscape outside the window, hallway behind the door
 const winO = ROOM.openings.find(o => o.type === 'window'), doorO = ROOM.openings.find(o => o.type === 'door');
 const outside = (() => {
   const w = room.walls[winO.wall], u = winO.offset + winO.width / 2;
@@ -140,7 +140,7 @@ const outside = (() => {
   }
   return new Outside(scene, { win, door, floorMat: room.floorMat });
 })();
-// światło z korytarza — stałe, średnie; wpada tylko przez otwór drzwi (cienie ściany i skrzydła)
+// hallway light — constant, medium; enters only through the door opening (shadows from wall and door leaf)
 const hall = new THREE.SpotLight(0xffeedd, 0, 0, 0.95, 0.9, 2);
 if (doorO) {
   const dw = room.walls[doorO.wall], du = doorO.offset + doorO.width / 2, px = dw.a[0] + dw.d[0] * du, py = dw.a[1] + dw.d[1] * du;
@@ -153,25 +153,25 @@ if (doorO) {
 
 function sceneBg() { scene.background = new THREE.Color(getComputedStyle(stage).backgroundColor); }
 
-// ---------- meble ----------
+// ---------- furniture ----------
 const items = new Map(); // id -> { id, def, holder, model, tick }
-const dropOf = (def, l) => l.drop ?? def.dims.h; // przedmioty sufitowe: długość zwisu (cm)
+const dropOf = (def, l) => l.drop ?? def.dims.h; // ceiling items: drop length (cm)
 function buildModel(it) {
-  if (it.model) { it.holder.remove(it.model); disposeTree(it.model); } // stary model: zwolnij geometrie i tekstury
+  if (it.model) { it.holder.remove(it.model); disposeTree(it.model); } // old model: dispose of its geometries and textures
   const l0 = lay(it.id), params = it.def.ceiling ? { drop: dropOf(it.def, l0) } : {};
-  for (const v of it.def.variants || []) params[v.key] = l0[v.key] ?? v.def; // np. strona szezlonga, kolor pokrycia
+  for (const v of it.def.variants || []) params[v.key] = l0[v.key] ?? v.def; // e.g. chaise side, upholstery color
   it.model = it.def.build(params);
   it.holder.add(it.model);
   it.tick = it.model.userData.tick || null;
   applyJoints(it);
-  if (lightsReady) { applyDevices(); applyEnv(); } // przebudowa po starcie: ekrany, lampy i odbicia od nowa
+  if (lightsReady) { applyDevices(); applyEnv(); } // rebuild after startup: reapply screens, lamps and reflections
 }
-// ---------- ruchome elementy mebli (drzwiczki, szuflady, klapa) ----------
+// ---------- moving furniture parts (cabinet doors, drawers, lid) ----------
 let lightsReady = false;
 function jointVal(it, obj) { const h = obj.userData.hinge; return state.layout[it.id]?.joints?.[h.key] ?? h.def ?? 0; }
 function setJoint(obj, v) {
   const h = obj.userData.hinge;
-  if (h.drive) { h.drive(v); return; } // ruch złożony (np. rozkładanie sofy)
+  if (h.drive) { h.drive(v); return; } // compound motion (e.g. unfolding the sofa)
   if (h.slide === 'x') obj.position.x = h.x0 + h.dir * v * CM;
   else if (h.slide) obj.position.z = h.z0 + v * CM;
   else if (h.axis === 'x') obj.rotation.x = (90 - v) * DEG;
@@ -201,10 +201,10 @@ for (const l of LAYOUT) {
 }
 for (const it of items.values()) place(it);
 
-// ---------- kolizje (cm, rzut) ----------
-// Bryły mebla jako prostokąty obrócone (OBB) + zakres wysokości.
-// Mebel w pokoju zawiera też bryły przedmiotów stojących na nim (monitor na biurku), przeliczone do układu pokoju.
-// Przedmiot na blacie (l.parent) — bryły w układzie blatu rodzica.
+// ---------- collisions (cm, floor plan) ----------
+// Furniture solids as oriented rectangles (OBB) plus a height range.
+// A piece in the room also includes the solids of items standing on it (monitor on the desk), converted to room space.
+// An item on a desktop (l.parent) — solids in the parent's desktop space.
 function boxes(id, l, kids = true) {
   const def = items.get(id).def, a = (l.rot || 0) * DEG, c = Math.cos(a), s = Math.sin(a);
   const list = (typeof def.collide === 'function' ? def.collide(l) : def.collide) || [{ x: 0, z: 0, w: def.dims.w, d: def.dims.d, y0: 0, y1: def.dims.h }];
@@ -215,7 +215,7 @@ function boxes(id, l, kids = true) {
   }
   return out;
 }
-// Bryły z układu blatu mebla-rodzica (pl — jego położenie) do układu pokoju
+// Convert solids from the parent piece's desktop space (pl — its placement) to room space
 function toRoom(pl, pdef, list) {
   const a = (pl.rot || 0) * DEG, c = Math.cos(a), s = Math.sin(a), y = (pl.elev || 0) + (pdef.surface || pdef.dims.h);
   return list.map(b => ({ ...b, cx: pl.x + b.cx * c + b.cy * s, cy: pl.y - b.cx * s + b.cy * c, a: b.a + a, y0: b.y0 + y, y1: b.y1 + y }));
@@ -228,13 +228,13 @@ function obbHit(A, B) {
 }
 const vOver = (A, B) => A.y0 < B.y1 - 0.4 && B.y0 < A.y1 - 0.4;
 const OBST = room.obstacles().map(o => ({ cx: (o.x0 + o.x1) / 2, cy: (o.y0 + o.y1) / 2, hw: (o.x1 - o.x0) / 2, hd: (o.y1 - o.y0) / 2, a: 0, y0: o.h0, y1: o.h1 }));
-// punkt (cm; y — wysokość) wewnątrz bryły mebla stojącego na podłodze — odbojnik drzwi
+// point (cm; y — height) inside the solid of a floor-standing piece — acts as the door stop
 const inBox = (B, p) => { const dx = p.x - B.cx, dy = p.z - B.cy, c = Math.cos(B.a), s = Math.sin(B.a);
   return p.y > B.y0 && p.y < B.y1 && Math.abs(dx * c - dy * s) < B.hw - 0.3 && Math.abs(dx * s + dy * c) < B.hd - 0.3; };
 room.doorBlock = p => { for (const it of items.values()) { const l = lay(it.id); if (l.hidden || l.parent || it.def.wall || it.def.ceiling) continue; if (boxes(it.id, l).some(B => inBox(B, p))) return true; } return false; };
 function fitDoor() { room.fitDoorStops(state); syncSliders(); }
-// Wszystkie przeszkody (id mebli albo 'parapet'), w które wchodzi mebel `id` ustawiony wg `l`.
-// Przedmiot na blacie sprawdzany jest z sąsiadami na blacie i z meblami w pokoju (np. zegar nad biurkiem).
+// All obstacles (furniture ids or 'parapet') that piece `id` placed as `l` runs into.
+// An item on a desktop is checked against its desktop neighbors and against room furniture (e.g. clock above the desk).
 function hitIds(id, l) {
   const out = [], par = l.parent || null, mine = boxes(id, l);
   const any = (P, Q) => P.some(A => Q.some(B => vOver(A, B) && obbHit(A, B)));
@@ -253,8 +253,8 @@ function hitIds(id, l) {
 }
 const hitName = h => h === 'parapet' ? 'parapet' : items.get(h).def.name;
 function collides(id, l) { const h = hitIds(id, l)[0]; return h == null ? null : hitName(h); }
-// ---------- drzwiczki, szuflady, klapa a otoczenie ----------
-// Pudełko elementu ruchomego we własnym układzie (stałe — zawartość nie zmienia się względem zawiasu)
+// ---------- cabinet doors, drawers, lid vs. surroundings ----------
+// Bounding box of a moving part in its own space (constant — contents never move relative to the hinge)
 const _m4 = new THREE.Matrix4(), _b3 = new THREE.Box3();
 function jointBox(o) {
   if (o.userData.lb) return o.userData.lb;
@@ -267,7 +267,7 @@ function jointBox(o) {
   });
   return (o.userData.lb = b);
 }
-// Czy element w obecnym położeniu wchodzi w ścianę, parapet albo inny mebel — zwraca nazwę przeszkody
+// Whether the part in its current position hits a wall, the sill or another piece — returns the obstacle name
 function jointBlocked(it, o) {
   const lb = jointBox(o); if (lb.isEmpty()) return null;
   o.updateWorldMatrix(true, false);
@@ -276,9 +276,9 @@ function jointBlocked(it, o) {
     pts.push(new THREE.Vector3(x, y, z).applyMatrix4(mw).divideScalar(CM));
   const tol = 0.3;
   if (pts.some(p => p.x < RB.x0 - tol || p.x > RB.x1 + tol || p.z < RB.y0 - tol || p.z > RB.y1 + tol)) return 'ściana';
-  if (o.userData.hinge.wallsOnly) return null; // klapa laptopa: wystarczą ściany
-  // rzut elementu na podłogę jako prostokąt obrócony wg osi x elementu — z 8 narożników, więc działa też
-  // dla elementów pochylonych (klapa pojemnika sofy)
+  if (o.userData.hinge.wallsOnly) return null; // laptop lid: checking walls is enough
+  // floor projection of the part as a rectangle aligned to its x axis — built from all 8 corners, so it also works
+  // for tilted parts (sofa storage lid)
   const ex = new THREE.Vector3(1, 0, 0).transformDirection(mw), a = Math.atan2(-ex.z, ex.x), ca = Math.cos(a), sa = Math.sin(a);
   const us = pts.map(p => p.x * ca - p.z * sa), vs = pts.map(p => p.x * sa + p.z * ca), ys = pts.map(p => p.y);
   const u0 = Math.min(...us), u1 = Math.max(...us), v0 = Math.min(...vs), v1 = Math.max(...vs), um = (u0 + u1) / 2, vm = (v0 + v1) / 2;
@@ -292,21 +292,21 @@ function jointBlocked(it, o) {
   if (!par) for (const B of OBST) if (vOver(A, B) && obbHit(A, B)) return 'parapet';
   return null;
 }
-// Otwieranie od `from` do `to` krok po kroku — zatrzymuje się przed pierwszą przeszkodą. Zamykać wolno zawsze.
+// Opens from `from` to `to` step by step — stops just before the first obstacle. Closing is always allowed.
 function limitJoint(it, o, from, to) {
   if (to <= from) { setJoint(o, to); return to; }
   let ok = from;
   for (let v = from + 1; v <= to; v++) { setJoint(o, v); if (jointBlocked(it, o)) break; ok = v; }
   setJoint(o, ok); return ok;
 }
-// Po przesunięciu mebli: drzwiczki, w które coś weszło, przymykają się do miejsca bez kolizji
+// After furniture moves: doors that now intersect something close until they are collision-free
 function fitJoints() {
   let lid = false;
   for (const it of items.values()) {
     if (lay(it.id).hidden) continue;
     it.model.traverse(o => {
       const h = o.userData.hinge; if (h?.kind !== 'furn') return;
-      if (h.obj && h.obj !== o) return; // uchwyt pomocniczy tego samego przegubu
+      if (h.obj && h.obj !== o) return; // helper handle of the same joint
       let v = jointVal(it, o); if (v <= 0 || !jointBlocked(it, o)) return;
       while (v > 0) { v = Math.max(0, v - 1); setJoint(o, v); if (!jointBlocked(it, o)) break; }
       storeJoint(it.id, h.key, v);
@@ -315,7 +315,7 @@ function fitJoints() {
   }
   if (lid && lightsReady) applyDevices();
 }
-// Trzymanie w granicach: pokój (ściany) albo blat mebla-rodzica
+// Clamp to bounds: the room (walls) or the parent piece's desktop
 function clampPos(id, l) {
   const def = items.get(id).def, a = (l.rot || 0) * DEG, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
   const hx = (c * def.dims.w + s * def.dims.d) / 2, hy = (s * def.dims.w + c * def.dims.d) / 2;
@@ -341,13 +341,13 @@ function commit(id, l) {
   fitJoints();
   fitDoor();
 }
-// Próba przesunięcia/obrotu; przy kolizji ślizga się wzdłuż przeszkody albo zostaje
+// Attempt a move/rotation; on collision, slide along the obstacle or stay put
 function tryMove(id, patch) {
   const prev = lay(id), cand = clampPos(id, { ...prev, ...patch });
   const hits = hitIds(id, cand), hit = hits.length ? hitName(hits[0]) : null;
   if (!hit) { commit(id, cand); lastBlock = ''; return true; }
-  // już stał w kolizji (np. zapisany układ sprzed zmiany wymiarów albo pokazany ukryty mebel) — pozwól go
-  // wyprowadzić, ale bez wchodzenia w nowe przeszkody
+  // already colliding (e.g. a layout saved before a dimension change, or a re-shown hidden piece) — allow
+  // moving it out, but without entering new obstacles
   const now = hitIds(id, clampPos(id, { ...prev }));
   if (now.length && hits.every(h => now.includes(h))) { commit(id, cand); lastBlock = ''; return true; }
   const k = prev.parent ? 'z' : 'y';
@@ -360,7 +360,7 @@ function tryMove(id, patch) {
   lastBlock = hit; return false;
 }
 
-// ---------- pomieszczenie ----------
+// ---------- room ----------
 function applyAll() {
   state.walls.forEach((c, i) => room.setWallColor(i, c));
   room.setFloor(state.floor, state.floorDir); outside.syncFloor(room.floorMat);
@@ -370,35 +370,35 @@ function applyAll() {
   applyLight();
 }
 
-// ---------- oświetlenie ----------
+// ---------- lighting ----------
 let envF = 1;
-// Odbicia otoczenia (envMap) przygaszane nocą. Obejmuje też materiały schowane przez przekrój
-// (ściany mają wtedy hiddenMat, osprzęt — oryginał w userData.mat0), żeby po obróceniu widoku nie wracały z dnia.
+// Environment reflections (envMap) dimmed at night. Also covers materials swapped out by the cutaway
+// (walls then use hiddenMat, fixtures keep the original in userData.mat0), so they do not return daylit after orbiting.
 function applyEnv() {
   const set = new Set(room.walls.map(w => w.mat));
   scene.traverse(o => { for (const m of [o.material, o.userData.mat0].flat()) if (m) set.add(m); });
   for (const m of set) if ('envMapIntensity' in m) { m.userData.envBase ??= m.envMapIntensity; m.envMapIntensity = m.userData.envBase * envF; }
 }
 const sstep = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
-// Słońce dla centralnej Polski (~52° N, 18,5° E). Okno gabinetu wychodzi na północ:
-// na rzucie północ = −z (w stronę okna), wschód = +x. Bezpośrednie słońce wpada tylko latem rano i wieczorem.
+// Sun position for central Poland (~52° N, 18.5° E). The office window faces north:
+// on the plan north = −z (towards the window), east = +x. Direct sun gets in only on summer mornings and evenings.
 function sunPos(time, date) {
   const d = SUN_DATES.find(x => x.id === date) || SUN_DATES[0], lat = SITE.lat * DEG;
   const dec = 23.44 * DEG * Math.sin(2 * Math.PI * (284 + d.n) / 365);
-  const B = 2 * Math.PI * (d.n - 81) / 364, eot = 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B); // równanie czasu (min)
+  const B = 2 * Math.PI * (d.n - 81) / 364, eot = 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B); // equation of time (min)
   const solar = time + (4 * (SITE.lon - 15 * d.tz) + eot) / 60, h = (solar - 12) * 15 * DEG;
   const alt = Math.asin(Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(h));
   let az = Math.acos(Math.min(1, Math.max(-1, (Math.sin(dec) - Math.sin(alt) * Math.sin(lat)) / (Math.cos(alt) * Math.cos(lat)))));
-  if (h > 0) az = 2 * Math.PI - az; // azymut od północy, zgodnie z ruchem wskazówek
+  if (h > 0) az = 2 * Math.PI - az; // azimuth measured clockwise from north
   return { alt, az };
 }
 function applyLight() {
   const { alt, az } = sunPos(state.light.time, state.light.date), a = alt / DEG;
-  const el = Math.max(alt, 0.5 * DEG); // światło kierunkowe trzymamy tuż nad horyzontem (i tak gaśnie)
+  const el = Math.max(alt, 0.5 * DEG); // keep the directional light just above the horizon (it fades out anyway)
   sun.position.copy(C).add(new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)).multiplyScalar(6));
-  sun.intensity = 3.0 * sstep(-0.5, 12, a);                                  // nisko — przez grubą warstwę atmosfery
-  sun.color.set(0xff9a5a).lerp(new THREE.Color(0xfff3e2), sstep(2, 30, a));  // pomarańczowe przy wschodzie/zachodzie
-  const sky = sstep(-7, 32, a);                                              // zmierzch cywilny od −6°
+  sun.intensity = 3.0 * sstep(-0.5, 12, a);                                  // low sun — through a thick layer of atmosphere
+  sun.color.set(0xff9a5a).lerp(new THREE.Color(0xfff3e2), sstep(2, 30, a));  // orange at sunrise/sunset
+  const sky = sstep(-7, 32, a);                                              // civil twilight from −6°
   hemi.intensity = 0.015 + 0.42 * sky;
   hemi.color.set(0x2e3a58).lerp(new THREE.Color(0xf4f6fb), sstep(-5, 25, a));
   envF = 0.05 + 0.95 * sky;
@@ -411,29 +411,29 @@ function applyDevices() {
     const u = it.model.userData, vis = shownItem(it);
     if (u.lamp) {
       const on = [L.lamp === '2' || L.lamp === '3', L.lamp === '2' || L.lamp === '3', L.lamp === '1' || L.lamp === '3'], p = L.power / 100;
-      u.lamp.lights.forEach((l, i) => { l.intensity = on[i] && vis ? 1.6 * p : 0; }); // skala jak słońce w scenie (3), nie fizyczne cd
+      u.lamp.lights.forEach((l, i) => { l.intensity = on[i] && vis ? 1.6 * p : 0; }); // scaled like the scene sun (3), not physical cd
       bounceSum += vis ? on.filter(Boolean).length * p : 0;
       u.lamp.bulbs.forEach((m, i) => { m.emissiveIntensity = on[i] ? 0.4 + 4 * p : 0; });
       u.lamp.shades.forEach((m, i) => { m.emissiveIntensity = on[i] ? 0.08 + 0.5 * p : 0; });
     }
     if (u.screen) {
       let b = (it.def.id === 'dell-u4924dw' ? L.monitor : L.laptop) / 100;
-      if (u.screen.lid && jointVal(it, u.screen.lid) < 25) b = 0; // klapa zamknięta — ekran gaśnie
+      if (u.screen.lid && jointVal(it, u.screen.lid) < 25) b = 0; // lid closed — screen goes dark
       if (!vis) b = 0;
       u.screen.mat.emissiveIntensity = 0.95 * b; u.screen.mat.color.setScalar(b > 0 ? 0.1 + 0.25 * b : 0.015);
       u.screen.light.intensity = u.screen.light.userData.max * b;
     }
   }
-  bounce.intensity = 0.11 * bounceSum; // 3 żarówki na 100% ≈ rozproszone światło dzienne
+  bounce.intensity = 0.11 * bounceSum; // 3 bulbs at 100% ≈ diffuse daylight
 }
-// widoczny naprawdę (cała ścieżka do sceny) — przedmiot na ukrytym biurku też jest ukryty
+// actually visible (whole ancestor chain up to the scene) — an item on a hidden desk is hidden too
 const shown = o => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
 const shownItem = it => shown(it.holder);
-fitJoints(); // zapisany układ: drzwiczki nie mogą zostać w ścianie
+fitJoints(); // saved layout: cabinet doors must not be left inside a wall
 lightsReady = true;
 applyAll();
 
-// ---------- widoki ----------
+// ---------- views ----------
 const P = (x, y, z) => new THREE.Vector3(x * CM, y * CM, z * CM);
 const W = RB.x1, D = RB.y1;
 const VIEWS = {
@@ -455,10 +455,10 @@ function go(v, instant) {
   if (instant || matchMedia('(prefers-reduced-motion: reduce)').matches) { camera.position.copy(p); controls.target.copy(t); controls.update(); return; }
   tween = { p0: camera.position.clone(), t0: controls.target.clone(), p, t, s: performance.now() };
 }
-$('views').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { go(b.dataset.v); try { history.replaceState(null, '', '#' + b.dataset.v); } catch (err) { /* ramka */ } } });
+$('views').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { go(b.dataset.v); try { history.replaceState(null, '', '#' + b.dataset.v); } catch (err) { /* iframe */ } } });
 addEventListener('hashchange', () => { const v = location.hash.slice(1); if (VIEWS[v]) go(v); });
 
-// ---------- zaznaczenie, pierścień obrotu ----------
+// ---------- selection, rotation ring ----------
 const ACC = 0xff4f00;
 const box = new THREE.BoxHelper(undefined, ACC); box.visible = false; scene.add(box);
 const ring = new THREE.Group(); ring.visible = false; scene.add(ring);
@@ -484,7 +484,7 @@ function updateGizmo() {
 }
 function select(id) { selected = id; updateGizmo(); renderItems(); }
 
-// ---------- wskaźnik: przesuwanie, obrót, zawiasy, wieszanie ----------
+// ---------- pointer: move, rotate, hinges, hanging ----------
 const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
 let mode = null, down = null;
 function setPtr(e) { const r = canvas.getBoundingClientRect(); ptr.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); ray.setFromCamera(ptr, camera); }
@@ -496,7 +496,7 @@ function pick() {
     if (!shown(h.object) || h.object.isLine || h.object.material?.colorWrite === false) continue;
     let p = h.object;
     while (p && !p.userData.itemId && !p.userData.hinge && p.userData.wall == null) p = p.parent;
-    if (!p) continue; // listwa, elektryka itp. — pomiń
+    if (!p) continue; // skirting, electrical boxes etc. — skip
     if (p.userData.itemId) return { item: p.userData.itemId, point: h.point };
     if (p.userData.hinge) { if (p.userData.hinge.obj) p = p.userData.hinge.obj; let q = p; while (q && !q.userData.itemId) q = q.parent; return { hinge: p, item: q?.userData.itemId, point: h.point }; }
     if (p.userData.wall != null) return { wall: p.userData.wall, point: h.point };
@@ -508,7 +508,7 @@ function baseY(it) { const v = new THREE.Vector3(); it.holder.getWorldPosition(v
 const toLocal = (it, v) => { const par = it.holder.parent; return par === scene ? v.clone() : par.worldToLocal(v.clone()); };
 const angleAt = (c, p) => Math.atan2(p.x - c.x, p.z - c.z) / DEG;
 
-// ściana pod kursorem (dla wiszących): najbliższe trafienie w wewnętrzne lico widocznej ściany
+// wall under the cursor (for hanging items): nearest hit on the inner face of a visible wall
 function wallUnderRay() {
   let best = null;
   for (const w of room.walls) {
@@ -527,7 +527,7 @@ function hangOn(id, w, u, elev) {
   const def = items.get(id).def, half = def.dims.w / 2;
   u = Math.min(w.L - half, Math.max(half, u));
   elev = Math.min(H - def.dims.h, Math.max(0, elev));
-  // nie zasłaniaj okna ani drzwi (z opaską)
+  // do not cover the window or the door (including the trim)
   for (const o of w.ops) {
     const a0 = o.offset - (o.type === 'door' ? 7 : 3), a1 = o.offset + o.width + (o.type === 'door' ? 7 : 3);
     const b0 = o.sill || 0, b1 = (o.sill || 0) + o.height + (o.type === 'door' ? 7 : 3);
@@ -545,7 +545,7 @@ function hangOn(id, w, u, elev) {
   if (hit) { lastBlock = hit; return false; }
   commit(id, cand); lastBlock = ''; return true;
 }
-function wallOf(id) { // ściana, na której wisi przedmiot (najbliższa, zwrócona tak jak przód)
+function wallOf(id) { // wall the item hangs on (the nearest one, facing the same way as its front)
   const l = lay(id); let best = null;
   for (const w of room.walls) {
     const u = (l.x - w.a[0]) * w.d[0] + (l.y - w.a[1]) * w.d[1], dist = (l.x - w.a[0]) * w.n[0] + (l.y - w.a[1]) * w.n[1];
@@ -560,14 +560,14 @@ canvas.addEventListener('pointerdown', e => {
   down = { x: e.clientX, y: e.clientY, b: e.button };
   setPtr(e);
   const rotKey = e.button === 2 || (e.button === 0 && (e.ctrlKey || e.metaKey));
-  // pierścień obrotu
+  // rotation ring
   if (e.button === 0 && ring.visible && ray.intersectObjects([knob, ringMesh], false).length) {
     startRotate(items.get(selected), e); return;
   }
   const h = pick();
   if (!h) return;
   if (h.hinge && !(rotKey && h.item && !items.get(h.item).def.wall)) {
-    // drzwi, okno, drzwiczki, szuflada, klapa — przeciąganie
+    // door, window, cabinet door, drawer, lid — dragging
     if (e.button !== 0) return;
     if (h.item) select(h.item);
     const hg = h.hinge.userData.hinge;
@@ -619,7 +619,7 @@ canvas.addEventListener('pointermove', e => {
       const lp = o.parent.worldToLocal(hp.clone());
       v = mode.v0 + (hg.slide === 'x' ? hg.dir * (lp.x - mode.p0.x) : lp.z - mode.p0.z) / CM * (hg.k || 1);
     } else if (hg.axis === 'x') {
-      // płaszczyzna prostopadła do osi zawiasu klapy
+      // plane perpendicular to the lid's hinge axis
       const wp = o.getWorldPosition(new THREE.Vector3()), ax = new THREE.Vector3(1, 0, 0).transformDirection(o.parent.matrixWorld);
       const hp = new THREE.Vector3(); if (!ray.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(ax, wp), hp)) return;
       const p = o.parent.worldToLocal(hp).sub(o.position);
@@ -665,7 +665,7 @@ function hover(e) {
 
 addEventListener('keydown', e => {
   if (!selected || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return;
-  if (e.ctrlKey || e.metaKey || e.altKey) return; // skróty przeglądarki (Ctrl+R itd.) zostają nietknięte
+  if (e.ctrlKey || e.metaKey || e.altKey) return; // leave browser shortcuts (Ctrl+R etc.) untouched
   const st = e.shiftKey ? 10 : 1, k = e.key.toLowerCase(), l = lay(selected), it = items.get(selected);
   const par = !!l.parent;
   if (it.def.wall) {
@@ -785,7 +785,7 @@ function renderLight() {
   $('l-date').innerHTML = chips('ldate', SUN_DATES.map(d => [d.id, d.name]), L.date);
   { const { alt, az } = sunPos(L.time, L.date), a = Math.round(alt / DEG), d = SUN_DATES.find(x => x.id === L.date);
     $('day-v').textContent = hhmm(L.time) + (d.tz === 2 ? ' (czas letni)' : ' (czas zimowy)');
-    // bezpośrednie słońce w oknie: słońce nad horyzontem i od strony północnej (azymut poza 90–270°)
+    // direct sun in the window: sun above the horizon and on the north side (azimuth outside 90–270°)
     const inWin = a > 0 && Math.cos(az) > 0.05;
     $('sun-v').textContent = a > 0 ? `Słońce ${a}° nad horyzontem, od ${compass(az)} (azymut ${Math.round(az / DEG)}°)${inWin ? ' — zagląda do okna' : ' — okno w cieniu'}` : a > -6 ? 'Słońce pod horyzontem — zmierzch' : 'Noc'; }
   $('pw-v').textContent = L.power + '%';
@@ -813,7 +813,7 @@ function renderSel(force) {
   if (!selected) { el.innerHTML = ''; return; }
   const l = lay(selected), par = !!l.parent, it = items.get(selected), wall = !!it.def.wall;
   const ae = document.activeElement;
-  // przyciski otwórz/zamknij — także po przeciągnięciu elementu myszą
+  // open/close buttons — also updated after the part is dragged with the mouse
   el.querySelectorAll('[data-jk]').forEach(b => { const o = jointObj(it, b.dataset.jk); if (o) b.setAttribute('aria-pressed', String((jointVal(it, o) > 0) === (b.dataset.jv === 'max'))); });
   if (!force && el.firstChild && !(ae && el.contains(ae))) {
     el.querySelectorAll('input[data-k]').forEach(i => { i.value = l[i.dataset.k] ?? 0; });
@@ -843,7 +843,7 @@ function renderSel(force) {
 
 renderWalls(); renderFloors(); renderTerraces(); renderFixed(); renderItems();
 
-// Wariant mebla (strona szezlonga, kolor): przebudowa modelu; gdy nowy kształt w coś wchodzi — cofnij
+// Furniture variant (chaise side, color): rebuild the model; if the new shape collides with something — revert
 function setVariant(id, key, val) {
   const it = items.get(id), cur = state.layout[id] = { ...(state.layout[id] || {}) }, had = key in cur, prev = cur[key];
   const old = lay(id)[key];
@@ -855,7 +855,7 @@ function setVariant(id, key, val) {
   }
   lastBlock = ''; buildModel(it); fitJoints(); fitDoor(); updateGizmo(); renderSel(true); save();
 }
-function refreshFixtures() { room.rebuildFixtures(state); applyEnv(); syncSliders(); save(); } // odbojnik mógł się zmienić
+function refreshFixtures() { room.rebuildFixtures(state); applyEnv(); syncSliders(); save(); } // the door stop may have changed
 panel.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   const g = b.dataset.g, v = b.dataset.v;
@@ -925,7 +925,7 @@ panel.addEventListener('change', e => {
   if (t.dataset.vis) {
     const id = t.dataset.vis; state.layout[id] = { ...(state.layout[id] || {}), hidden: !t.checked }; place(items.get(id));
     if (selected === id && !t.checked) select(null);
-    // pokazany mebel może stać w innym (da się go wyprowadzić, ale nie wprowadzić dalej); drzwiczki i drzwi pokoju dopasuj
+    // a re-shown piece may overlap another (it can be moved out, but not further in); refit cabinet doors and the room door
     fitJoints(); fitDoor(); updateGizmo(); applyDevices(); save(); return;
   }
   if (t.dataset.k) { renderSel(true); return; }
@@ -944,7 +944,7 @@ $('tog').addEventListener('click', () => {
   const min = panel.classList.toggle('min'); $('tog').setAttribute('aria-expanded', String(!min)); setTimeout(resize, 30);
 });
 
-// ---------- pętla ----------
+// ---------- render loop ----------
 function resize() {
   const w = stage.clientWidth, h = stage.clientHeight;
   renderer.setSize(w, h, false); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix();
@@ -969,7 +969,7 @@ renderer.setAnimationLoop(now => {
 $('load').remove();
 if (new URLSearchParams(location.search).has('test')) window.__g = { tryMove, lay, collides, hangOn, wallOf, items, room, state: () => state, camera, controls, canvas, jointVal, setJoint, storeJoint, applyJoints, applyLight, applyDevices, renderLight, go, outside, THREE, scene, limitJoint, jointBlocked, fitJoints, setVariant, buildModel, jointObj, fitDoor, renderer, hitIds };
 
-// zachowanie stanu przy przeładowaniu nowej wersji
+// keep state when a new version is hot-reloaded
 window.claude?.hot?.snapshot?.(() => state);
 window.claude?.hot?.ready?.(d => { if (d && d.walls) { state = fix(merge(clone(DEF), d)); applyAll(); for (const it of items.values()) { buildModel(it); place(it); } renderWalls(); renderFloors(); renderTerraces(); renderFixed(); renderItems(); syncToggles(); } });
 }

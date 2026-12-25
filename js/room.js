@@ -1,4 +1,4 @@
-// Budowa pomieszczenia z konfiguracji (config.js). Wymiary wejściowe w cm, scena w metrach.
+// Builds the room from the configuration (config.js). Input dimensions in cm, scene in metres.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { floorTexture, keep, disposeTree } from './textures.js';
@@ -26,7 +26,7 @@ function rbox(w, h, d, r, mat) {
   const g = rr > 0 ? new RoundedBoxGeometry(w * CM, h * CM, d * CM, 2, rr * CM) : new THREE.BoxGeometry(w * CM, h * CM, d * CM);
   const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; return m;
 }
-// pozycja w układzie ściany: u wzdłuż, v w górę, w do wnętrza (cm); podawany jest środek
+// position in wall coordinates: u along, v up, w into the room (cm); the centre is given
 function at(m, u, v, w) { m.position.set(u * CM, v * CM, w * CM); return m; }
 
 function inside(pts, x, y) {
@@ -43,9 +43,9 @@ export class Room {
     this.cfg = cfg; this.scene = scene;
     this.group = new THREE.Group(); scene.add(this.group);
     this.walls = [];
-    // materiały współdzielone (keep): nie są zwalniane przy przebudowie osprzętu
-    this.hiddenMat = keep(new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); // niewidoczny, ale rzuca cień
-    this.floorMat = keep(new THREE.MeshStandardMaterial({ roughness: 0.85, bumpScale: 1.5, envMapIntensity: 0.5 })); // winyl matowy; mniej światła otoczenia — kolor bliżej próbki
+    // shared materials (keep): not disposed when fixtures are rebuilt
+    this.hiddenMat = keep(new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); // invisible, but casts shadows
+    this.floorMat = keep(new THREE.MeshStandardMaterial({ roughness: 0.85, bumpScale: 1.5, envMapIntensity: 0.5 })); // matte vinyl; less ambient light keeps the colour closer to the sample
     this.skirtMat = keep(new THREE.MeshStandardMaterial({ color: 0xf2f1ee, roughness: 0.55 }));
     this.buildShell();
   }
@@ -53,7 +53,7 @@ export class Room {
   buildShell() {
     const { points, walls, height: H } = this.cfg;
     const n = points.length;
-    // kierunek wnętrza
+    // inward direction
     const a0 = points[0], b0 = points[1], d0 = [b0[0] - a0[0], b0[1] - a0[1]], l0 = Math.hypot(...d0);
     const mid = [(a0[0] + b0[0]) / 2 - d0[1] / l0, (a0[1] + b0[1]) / 2 + d0[0] / l0];
     const sign = inside(points, mid[0], mid[1]) ? 1 : -1;
@@ -68,7 +68,7 @@ export class Room {
       this.group.add(grp);
 
       const ops = this.cfg.openings.filter(o => o.wall === i);
-      // obrys z wcięciami na drzwi (otwory od podłogi) i otworami na okna
+      // outline with notches for doors (openings from the floor) and holes for windows
       const sh = new THREE.Shape(); sh.moveTo(-tp * CM, 0);
       ops.filter(o => !(o.sill > 0)).sort((p, q) => p.offset - q.offset).forEach(o => {
         sh.lineTo(o.offset * CM, 0); sh.lineTo(o.offset * CM, o.height * CM);
@@ -80,7 +80,7 @@ export class Room {
         p.moveTo(u0, v0); p.lineTo(u0, v1); p.lineTo(u1, v1); p.lineTo(u1, v0); p.lineTo(u0, v0); sh.holes.push(p);
       });
       const geo = new THREE.ExtrudeGeometry(sh, { depth: t * CM, bevelEnabled: false });
-      const mat = keep(new THREE.MeshStandardMaterial({ color: 0xeeeeea, roughness: 0.93 })); // też listwy „jak ściana”
+      const mat = keep(new THREE.MeshStandardMaterial({ color: 0xeeeeea, roughness: 0.93 })); // also used by skirting boards in the wall-colour option
       const mesh = new THREE.Mesh(geo, mat); mesh.position.z = -t * CM;
       mesh.castShadow = mesh.receiveShadow = true; mesh.userData.wall = i;
       grp.add(mesh);
@@ -89,7 +89,7 @@ export class Room {
         mid3: new THREE.Vector3((a[0] + b[0]) / 2 * CM, 0, (a[1] + b[1]) / 2 * CM), n3: new THREE.Vector3(nrm[0], 0, nrm[1]) });
     }
 
-    // podłoga i sufit
+    // floor and ceiling
     const s = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, -y)));
     const fg = new THREE.ShapeGeometry(s); fg.rotateX(-Math.PI / 2); fg.scale(CM, CM, CM);
     this.floor = new THREE.Mesh(fg, this.floorMat); this.floor.receiveShadow = true; this.group.add(this.floor);
@@ -97,7 +97,7 @@ export class Room {
     const cg = new THREE.ShapeGeometry(cs); cg.rotateX(Math.PI / 2); cg.scale(CM, CM, CM);
     this.ceiling = new THREE.Mesh(cg, new THREE.MeshStandardMaterial({ color: 0xf7f6f3, roughness: 0.95 }));
     this.ceiling.position.y = H * CM; this.group.add(this.ceiling);
-    // strop nad pokojem: niewidoczny dla kamery, ale rzuca cień — słońce wpada tylko przez okno, nie przez sufit
+    // slab above the room: invisible to the camera but casts shadows, so sunlight enters only through the window, not the ceiling
     {
       const xs = points.map(p => p[0]), ys = points.map(p => p[1]), m = Math.max(...walls.map(w => w.thickness)) + 15;
       const x0 = Math.min(...xs) - m, x1 = Math.max(...xs) + m, y0 = Math.min(...ys) - m, y1 = Math.max(...ys) + m;
@@ -107,7 +107,7 @@ export class Room {
       this.group.add(slab);
     }
 
-    // zewnętrzny grunt (żeby z góry było widać obrys budynku)
+    // outer ground (so the building outline is visible from above)
     const bb = new THREE.Box3().setFromObject(this.floor);
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.ShadowMaterial({ opacity: 0.12 }));
     ground.rotation.x = -Math.PI / 2; ground.position.set((bb.min.x + bb.max.x) / 2, -0.002, (bb.min.z + bb.max.z) / 2);
@@ -118,22 +118,22 @@ export class Room {
 
   setWallColor(i, hex) { this.walls[i].mat.color.set(hex); }
 
-  // dir: 'okno' — deski w stronę okna (wzdłuż światła), 'sciana' — równolegle do ściany z oknem
+  // dir: 'okno' = boards towards the window (along the light), 'sciana' = parallel to the window wall
   setFloor(id, dir = 'okno') {
     const t = floorTexture(id);
     for (const x of [t.map, t.bump]) x.rotation = dir === 'okno' ? Math.PI / 2 : 0;
     this.floorMat.map = t.map; this.floorMat.bumpMap = t.bump; this.floorMat.needsUpdate = true;
-    for (const th of [this.threshold, this.winThreshold]) if (th) { if (th.userData.mat0) th.userData.mat0 = this.floorMat; else th.material = this.floorMat; } // próg schowanej ściany: podmień zapamiętany
+    for (const th of [this.threshold, this.winThreshold]) if (th) { if (th.userData.mat0) th.userData.mat0 = this.floorMat; else th.material = this.floorMat; } // threshold of a hidden wall: replace the stored material
   }
 
-  // Listwy, okno, drzwi, elektryka — przebudowa po zmianie ich ustawień (kolor, styl, zawias, listwa, elektryka).
-  // Samo otwieranie drzwi/okna nie przebudowuje — tylko setHingeAngle. Stare elementy są zwalniane z GPU.
+  // Skirting, window, door, electrics: rebuilt after their settings change (colour, style, hinge, skirting, electrics).
+  // Merely opening the door/window does not rebuild, only setHingeAngle. Old objects are freed from the GPU.
   rebuildFixtures(st) {
-    for (const w of this.walls) { disposeTree(w.fixtures); w.fixtures.clear(); delete w.fixtures.userData.hid; } // nowe elementy dostaną hiddenMat przy najbliższym przekroju
+    for (const w of this.walls) { disposeTree(w.fixtures); w.fixtures.clear(); delete w.fixtures.userData.hid; } // new objects get hiddenMat at the next section update
     this.hinged = [];
     this.skirtMat.color.set(st.skirting.color === 'wall' ? '#ffffff' : st.skirting.color);
     for (const w of this.walls) {
-      // listwy
+      // skirting
       if (st.skirting.h > 0) {
         const doors = w.ops.filter(o => !(o.sill > 0)).map(o => [o.offset, o.offset + o.width]);
         let segs = [[0, w.L]];
@@ -149,7 +149,7 @@ export class Room {
         if (o.type === 'door') w.fixtures.add(this.makeDoor(o, w, st.door));
       }
     }
-    // elektryka
+    // electrics
     for (const e of this.cfg.electrical) {
       if (e.ceiling) continue;
       const w = this.walls[e.wall], g = new THREE.Group(); g.visible = st.view.elec;
@@ -160,8 +160,8 @@ export class Room {
         const u = e.offset + (j - (k - 1) / 2) * 7.1;
         g.add(at(rbox(8.2, 8.2, 0.9, 0.8, white), u, e.h, 0.45));
         if (e.kind === 'termostat') {
-          // termostat Sonoff: biała ramka, czarny szklany panel z wyświetlaczem temperatury
-          const tx = this.thermoTex ??= (() => { // rysowany raz, współdzielony między przebudowami
+          // Sonoff thermostat: white frame, black glass panel with temperature display
+          const tx = this.thermoTex ??= (() => { // drawn once, shared between rebuilds
             const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256; const x = cv.getContext('2d');
             x.fillStyle = '#0c0d0f'; x.fillRect(0, 0, 256, 256);
             x.fillStyle = '#eef3f6'; x.font = '300 92px "Helvetica Neue",Arial,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
@@ -186,7 +186,7 @@ export class Room {
     this.fitDoorStops(st);
   }
 
-  // Odbojnik drzwi: największy kąt, przy którym skrzydło z klamką nie wchodzi w sąsiednią ścianę, listwę ani mebel
+  // Door stop: the largest angle at which the leaf with the handle does not hit the adjacent wall, skirting or furniture
   fitDoorStops(st) {
     this.doorMax = null;
     const skH = st.skirting.h > 0 ? st.skirting.h + 0.5 : 0, box = new THREE.Box3(), v = new THREE.Vector3();
@@ -202,10 +202,10 @@ export class Room {
           for (let k = 0; k < 8; k++) {
             v.set(k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y, k & 4 ? box.max.z : box.min.z).applyMatrix4(m.matrixWorld).divideScalar(CM);
             for (const w of others) {
-              const d = (v.x - w.a[0]) * w.n[0] + (v.z - w.a[1]) * w.n[1]; // odległość od lica ściany do wnętrza
+              const d = (v.x - w.a[0]) * w.n[0] + (v.z - w.a[1]) * w.n[1]; // distance from the wall face into the room
               if (d < (v.y < skH ? 1.9 : 0.3)) return true;
             }
-            if (this.doorBlock?.(v)) return true; // meble (ustawia aplikacja)
+            if (this.doorBlock?.(v)) return true; // furniture (set by the app)
           }
         }
         return false;
@@ -224,28 +224,28 @@ export class Room {
     const fc = new THREE.MeshStandardMaterial({ color: ws.frame, roughness: 0.35 });
     const glass = new THREE.MeshPhysicalMaterial({ color: 0xdfeeee, roughness: 0.02, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide });
     const u0 = o.offset, u1 = o.offset + o.width, v0 = o.sill, v1 = o.sill + o.height;
-    const fw = 6.5, fd = 8, wc = -Math.min(20, w.t - 6) ; // środek profilu w głąb muru
-    const door = !(o.sill > 0), fb = door ? 2 : fw; // drzwi do ogrodu: niski próg zamiast dolnej ramy
+    const fw = 6.5, fd = 8, wc = -Math.min(20, w.t - 6) ; // profile centre, measured into the wall
+    const door = !(o.sill > 0), fb = door ? 2 : fw; // garden door: low threshold instead of a bottom frame
     const pf = (uu, vv, ww, hh, mat = fc) => g.add(at(rbox(ww, hh, fd, 0.4, mat), uu, vv, wc));
     pf(u0 + fw / 2, (v0 + v1) / 2, fw, o.height); pf(u1 - fw / 2, (v0 + v1) / 2, fw, o.height);
     pf((u0 + u1) / 2, v1 - fw / 2, o.width - 2 * fw, fw);
     pf((u0 + u1) / 2, v0 + fb / 2, o.width - 2 * fw, fb, door ? new THREE.MeshStandardMaterial({ color: 0x9a9b9d, metalness: 0.8, roughness: 0.35 }) : fc);
-    const gy = (v0 + fb + v1 - fw) / 2, gh = o.height - fw - fb; // światło ramy
+    const gy = (v0 + fb + v1 - fw) / 2, gh = o.height - fw - fb; // frame clear opening
     const sw = o.sashWidth || o.width, right = (ws.sashSide || o.sashSide) === 'right';
     const fixedW = o.width - sw;
     const mullU = right ? u0 + fixedW : u1 - fixedW;
     if (fixedW > 0) {
       pf(mullU, gy, 7, gh);
       const fu0 = right ? u0 + fw : mullU + 3.5, fu1 = right ? mullU - 3.5 : u1 - fw;
-      // część stała: rama skrzydła stałego + szyba
+      // fixed part: fixed sash frame + glass
       g.add(at(rbox(fu1 - fu0, 7.5, 6, 0.5, fc), (fu0 + fu1) / 2, v0 + fb + 3.75, wc + 1));
       g.add(at(new THREE.Mesh(new THREE.BoxGeometry((fu1 - fu0) * CM, gh * CM, 2.4 * CM), glass), (fu0 + fu1) / 2, gy, wc));
-      // listwy przyszybowe
+      // glazing beads
       for (const [uu, ww] of [[fu0 + 1, 2], [fu1 - 1, 2]]) g.add(at(rbox(ww, gh, 1.5, 0.3, fc), uu, gy, wc + fd / 2));
     }
-    // skrzydło otwierane — zawiasy po stronie ściany, klamka przy słupku
+    // opening sash: hinges on the wall side, handle by the mullion
     const su0 = right ? mullU + 3.5 : u0 + fw, su1 = right ? u1 - fw : mullU - 3.5;
-    // skrzydło zachodzi górą na ramę ościeżnicy — szyba sięga tak wysoko jak w części stałej
+    // sash overlaps the outer frame at the top, so the glass reaches as high as in the fixed part
     const hingeU = right ? su1 : su0, dir = right ? -1 : 1, sW = su1 - su0, sH = gh + fw;
     const sash = new THREE.Group(); sash.position.set(hingeU * CM, (v0 + fb) * CM, (wc + fd / 2) * CM);
     const sp = 7.5, sd = 7;
@@ -256,25 +256,25 @@ export class Room {
     const hc = new THREE.MeshStandardMaterial({ color: ws.frame === '#f4f4f2' ? '#f0f0ee' : '#c9c9c9', roughness: 0.3, metalness: 0.4 });
     const hb = at(rbox(3, 6, 1.4, 0.5, hc), dir * (sW - sp / 2), gh / 2, 2.2); sash.add(hb);
     const lever = at(rbox(1.6, 12, 1.2, 0.5, hc), dir * (sW - sp / 2), Math.min(gh / 2, 105 - fb) - 6, 3.4); sash.add(lever);
-    hb.position.y = Math.min(gh / 2, 105 - fb) * CM; // klamka na typowej wysokości
+    hb.position.y = Math.min(gh / 2, 105 - fb) * CM; // handle at a typical height
     sash.rotation.y = -dir * (ws.open || 0) * Math.PI / 180;
     sash.userData.hinge = { kind: 'window', dir, s: 1, max: 90 };
     this.hinged.push(sash);
     g.add(sash);
-    // szyba nie przyjmuje cieni (inaczej cień ościeża rysuje się na szkle jak ukośna plama)
+    // glass receives no shadows (otherwise the reveal's shadow shows on the glass as a diagonal smear)
     g.traverse(m => { if (m.isMesh && m.material === glass) m.castShadow = m.receiveShadow = false; });
-    // maska otworu: przez nią widać krajobraz
+    // opening mask: the landscape is visible through it
     const mk = at(new THREE.Mesh(new THREE.PlaneGeometry(o.width * CM, o.height * CM), maskMaterial(STENCIL.window)), (u0 + u1) / 2, (v0 + v1) / 2, wc);
     mk.renderOrder = 1; g.add(mk);
     if (door) {
-      // posadzka w ościeżu aż do progu
+      // floor in the reveal up to the threshold
       const th = at(new THREE.Mesh(new THREE.PlaneGeometry(o.width * CM, (-wc - fd / 2) * CM), this.floorMat), (u0 + u1) / 2, 0.05, (wc + fd / 2) / 2);
       th.rotation.x = -Math.PI / 2; th.receiveShadow = true; g.add(th); this.winThreshold = th;
     }
-    // parapet wewnętrzny (tylko okno z progiem)
+    // interior window sill (only for windows with a raised sill)
     if (!door && ws.sill !== 'none') {
       const sm = new THREE.MeshStandardMaterial({ color: ws.sill, roughness: 0.4 });
-      const depth = -wc + 4; // od ramy do lica ściany + 4 cm nawisu
+      const depth = -wc + 4; // from the frame to the wall face + 4 cm overhang
       g.add(at(rbox(o.width + 6, 2.2, depth, 0.4, sm), (u0 + u1) / 2, v0 - 1.1, wc + depth / 2 - 0.0));
     }
     return g;
@@ -284,7 +284,7 @@ export class Room {
     const g = new THREE.Group();
     const col = new THREE.MeshStandardMaterial({ color: ds.color, roughness: 0.45 });
     const u0 = o.offset, u1 = o.offset + o.width, t = w.t, H = o.height, jw = 3;
-    // ościeżnica + opaski
+    // door frame + architraves
     g.add(at(rbox(jw, H, t + 2, 0.3, col), u0 + jw / 2, H / 2, -t / 2));
     g.add(at(rbox(jw, H, t + 2, 0.3, col), u1 - jw / 2, H / 2, -t / 2));
     g.add(at(rbox(o.width, jw, t + 2, 0.3, col), (u0 + u1) / 2, H - jw / 2, -t / 2));
@@ -293,24 +293,24 @@ export class Room {
       g.add(at(rbox(7, H + 6, 1.2, 0.4, col), u1 + 3.5 - jw, (H + 6) / 2, ww));
       g.add(at(rbox(o.width + 14 - 2 * jw, 7, 1.2, 0.4, col), (u0 + u1) / 2, H + 3.5 - jw + 3, ww));
     }
-    // próg — ciągłość podłogi
+    // threshold: keeps the floor continuous
     this.threshold = at(new THREE.Mesh(new THREE.PlaneGeometry(o.width * CM, (t + 2) * CM), this.floorMat), (u0 + u1) / 2, 0.05, -t / 2);
     this.threshold.rotation.x = -Math.PI / 2; this.threshold.receiveShadow = true; g.add(this.threshold);
-    // maska otworu: przez nią widać korytarz
+    // opening mask: the corridor is visible through it
     const mk = at(new THREE.Mesh(new THREE.PlaneGeometry((o.width - 2 * jw) * CM, (H - jw) * CM), maskMaterial(STENCIL.door)), (u0 + u1) / 2, (H - jw) / 2, -t / 2);
     mk.renderOrder = 1; g.add(mk);
 
-    // skrzydło
+    // door leaf
     const lw = o.width - 2 * jw - 0.4, lh = H - jw - 1.2, th = 4;
     const startHinge = (ds.hinge || o.hinge) === 'start', inward = ds.swing !== 'out';
     const hU = startHinge ? u0 + jw + 0.2 : u1 - jw - 0.2, dir = startHinge ? 1 : -1;
     const wPivot = inward ? -0.3 : -t + 0.3;
     const leaf = new THREE.Group(); leaf.position.set(hU * CM, 1 * CM, wPivot * CM);
-    const lz = inward ? -th / 2 : th / 2; // grubość skrzydła w stronę muru
+    const lz = inward ? -th / 2 : th / 2; // leaf thickness towards the wall
     const L = (uu, vv, ww, hh, dd, m = col, zz = lz, r = 0.3) => leaf.add(at(rbox(ww, hh, dd, r, m), dir * uu, vv, zz));
     if (ds.style === 'gladkie') L(lw / 2, lh / 2, lw, lh, th);
     else if (ds.style === 'vector-b') {
-      // bezprzylgowe, płaskie skrzydło; 3 pionowe frezy na całą wysokość, 12/14/16 cm od krawędzi zamka
+      // flush, flat leaf; 3 full-height vertical grooves, 12/14/16 cm from the lock edge
       L(lw / 2, lh / 2, lw, lh, th, col, lz, 0.15);
       const gm = new THREE.MeshStandardMaterial({ color: new THREE.Color(ds.color).multiplyScalar(0.7), roughness: 0.7 });
       for (const off of [12, 14, 16]) for (const side of [1, -1])
@@ -326,7 +326,7 @@ export class Room {
       }
       ribs.castShadow = true; leaf.add(ribs);
     } else {
-      // ramiaki + płyciny / szyba
+      // stiles/rails + panels / glass
       const st = 12, rt = 12, rb = 20, rm = 16, vm = 100;
       L(st / 2, lh / 2, st, lh, th); L(lw - st / 2, lh / 2, st, lh, th);
       L(lw / 2, lh - rt / 2, lw - 2 * st, rt, th); L(lw / 2, rb / 2, lw - 2 * st, rb, th); L(lw / 2, vm, lw - 2 * st, rm, th);
@@ -337,7 +337,7 @@ export class Room {
         leaf.add(at(new THREE.Mesh(new THREE.BoxGeometry(pw * CM, ph2 * CM, 0.8 * CM), fr), dir * lw / 2, vm + rm / 2 + ph2 / 2, lz));
       } else L(lw / 2, vm + rm / 2 + ph2 / 2, pw, ph2, 1.8, col, lz, 0.2);
     }
-    // klamka z rozetą — po obu stronach
+    // handle with rose, on both sides
     const [, hcol, met, rough] = HANDLE_COLORS.find(h => h[0] === ds.handle) || HANDLE_COLORS[0];
     const hm = new THREE.MeshStandardMaterial({ color: hcol, metalness: met, roughness: rough });
     const hu = dir * (lw - 6);
@@ -355,7 +355,7 @@ export class Room {
         leaf.add(at(kr, hu, 89, face + side * 0.4));
       }
     }
-    // zawiasy (w drzwiach bezprzylgowych ukryte)
+    // hinges (concealed on flush doors)
     if (ds.style !== 'vector-b') for (const vv of [22, lh - 22]) {
       const hg = new THREE.Mesh(new THREE.CylinderGeometry(0.75 * CM, 0.75 * CM, 10 * CM, 12), hm);
       leaf.add(at(hg, -dir * 0.3, vv, inward ? 0.2 : -0.2));
@@ -368,25 +368,25 @@ export class Room {
     return g;
   }
 
-  // Ustaw kąt skrzydła (drzwi/okno) bez przebudowy
-  // Uchylenie drzwi ('door') albo skrzydła okna ('window') bez przebudowy — z suwaka w panelu
+  // Set the leaf angle (door/window) without rebuilding
+  // Open the door ('door') or window sash ('window') without rebuilding, from the panel slider
   setOpen(kind, deg) { for (const o of this.hinged) if (o.userData.hinge.kind === kind) this.setHingeAngle(o, Math.min(deg, o.userData.hinge.max)); }
   setHingeAngle(obj, deg) {
     const h = obj.userData.hinge;
     obj.rotation.y = -h.s * h.dir * deg * Math.PI / 180;
   }
-  // Kąt otwarcia z punktu (świat) — wektor od zawiasu do kursora
+  // Opening angle from a world-space point: vector from the hinge to the cursor
   hingeAngleFrom(obj, world) {
     const h = obj.userData.hinge, p = obj.parent.worldToLocal(world.clone()).sub(obj.position);
     const a = Math.atan2(h.s * p.z, h.dir * p.x) * 180 / Math.PI;
     return Math.max(0, Math.min(h.max, a));
   }
 
-  // Przeszkody na rzucie (cm): parapety wystające 4 cm do pokoju
+  // Floor-plan obstacles (cm): window sills protruding 4 cm into the room
   obstacles() {
     const out = [];
     for (const w of this.walls) for (const o of w.ops) {
-      if (o.type !== 'window' || !(o.sill > 0)) continue; // drzwi do ogrodu nie mają parapetu
+      if (o.type !== 'window' || !(o.sill > 0)) continue; // garden doors have no sill
       const pts = [];
       for (const u of [o.offset - 3, o.offset + o.width + 3]) for (const ww of [0, 4])
         pts.push([w.a[0] + w.d[0] * u + w.n[0] * ww, w.a[1] + w.d[1] * u + w.n[1] * ww]);
@@ -396,15 +396,15 @@ export class Room {
     return out;
   }
 
-  // Przekrój: ukryj ściany, które zasłaniają widok z kamery
+  // Section view: hide the walls that block the camera's view
   updateCutaway(cam, mode) {
     for (const w of this.walls) {
       const v = cam.position.clone().sub(w.mid3);
       const hide = mode === 'auto' && v.dot(w.n3) < -0.05;
       w.mesh.material = hide ? this.hiddenMat : w.mat;
       w.mesh.castShadow = true;
-      // drzwi, okno, listwy, puszki: zamiast visible=false — niewidzialny materiał (jak sama ściana).
-      // Ukryty obiekt nie rzucałby cienia; tak zamknięte drzwi dalej zatrzymują światło z korytarza i słońce.
+      // door, window, skirting, boxes: an invisible material instead of visible=false (same as the wall itself).
+      // A hidden object would not cast shadows; this way a closed door still blocks light from the corridor and the sun.
       if (w.fixtures.userData.hid !== hide) {
         w.fixtures.traverse(o => {
           if (o.isMesh) {
